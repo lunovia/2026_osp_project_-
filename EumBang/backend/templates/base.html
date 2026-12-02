@@ -3,26 +3,58 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}이음방{% endblock %}</title>
+  <title>이음방 · {% block title %}{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/common.css') }}">
+  {# 화면마다 자기 CSS를 넣는 자리 #}
+  {% block css %}{% endblock %}
 </head>
-<body>
-  {# 백엔드 확인용 공통 메뉴. 최종 디자인은 프론트엔드 팀이 교체. #}
-  <nav>
-    <a href="{{ url_for('home') }}"><strong>이음방</strong></a>
-    {% if session.get('id') %}
-      | <a href="{{ url_for('rooms.room_list') }}">방 찾기</a>
-      | <a href="{{ url_for('rooms.register_room') }}">방 내놓기</a>
-      | <a href="{{ url_for('handover.handover_list') }}">물려주기</a>
-      | <a href="{{ url_for('reviews.review_list') }}">후기</a>
-      | {{ session.get('nickname', session.get('id')) }}님
-      | <a href="{{ url_for('logout') }}">로그아웃</a>
-    {% else %}
-      | <a href="{{ url_for('login') }}">로그인</a>
-      | <a href="{{ url_for('signup') }}">회원가입</a>
-    {% endif %}
-  </nav>
-  <main>
+{#
+  공통 틀 사용법 (각 화면 템플릿)
+    {% extends 'base.html' %}
+    {% block title %}화면 이름{% endblock %}
+    {% block css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/화면.css') }}">{% endblock %}
+    {% block active %}review{% endblock %}   ← 메뉴 강조 (생략하면 주소에 맞춰 자동)
+    {% block page %}<div class="ieum-page"> 디자인 화면 </div>{% endblock %}
+       (디자인을 아직 안 입힌 기본 화면은 {% block content %}만 채우면 됨)
+    {% block header %}{% endblock %}         ← 로그인·회원가입처럼 메뉴 바가 없는 화면
+    {% block scripts %}<script src="..."></script>{% endblock %}
+#}
+{% set auto_active = {'rooms.register_room': 'post'}.get(request.endpoint)
+     or {'rooms': 'find', 'reviews': 'review', 'handover': 'share'}.get(request.blueprint, '') %}
+<body data-active="{% block active %}{{ auto_active }}{% endblock %}" data-dw="{% block dw %}1280{% endblock %}" {% block body_attrs %}{% endblock %}>
+  {% block header %}
+  <div class="ieum-hd-wrap">
+    <header class="ieum-hd">
+      <a class="ieum-logo" href="{{ url_for('home') }}">이음방</a>
+      <nav>
+        <a href="{{ url_for('home') }}" data-k="home">홈</a>
+        <a href="{{ url_for('rooms.room_list') }}" data-k="find">방 찾기</a>
+        <a href="{{ url_for('rooms.register_room') }}" data-k="post">방 내놓기</a>
+        <a href="{{ url_for('rooms.room_list', view='map') }}" data-k="map">동네 지도</a>
+        <a href="{{ url_for('reviews.review_list') }}" data-k="review">후기</a>
+        <a href="{{ url_for('handover.handover_list') }}" data-k="share">물려주기</a>
+      </nav>
+      <div class="ieum-user">
+        {% if session.get('id') %}
+          <span><b>{{ session.get('nickname', session.get('id')) }}</b> 님</span>
+          {# 문의함: 문의 기능 백엔드가 생기면 여기에 링크 추가 #}
+          <a class="ieum-logout" href="{{ url_for('logout') }}">로그아웃</a>
+        {% else %}
+          <a class="ieum-logout" href="{{ url_for('login') }}">로그인</a>
+          <a class="ieum-logout" href="{{ url_for('signup') }}">회원가입</a>
+        {% endif %}
+      </div>
+    </header>
+  </div>
+  {% endblock %}
+
+  {% block page %}
+  <main class="ieum-basic">
     {% block content %}{% endblock %}
   </main>
+  {% endblock %}
+
+  <script src="{{ url_for('static', filename='js/common.js') }}"></script>
+  {% block scripts %}{% endblock %}
 </body>
 </html>
