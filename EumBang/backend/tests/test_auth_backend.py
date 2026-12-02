@@ -127,7 +127,7 @@ class SignupRouteTests(unittest.TestCase):
         # B 담당자의 방 목록이 로그인 후 열리고, 공통 메뉴에 닉네임이 보인다.
         page = self.client.get('/rooms/')
         self.assertEqual(page.status_code, 200)
-        self.assertIn('이화인님', page.data.decode())
+        self.assertIn('<b>이화인</b> 님', page.data.decode())
 
     def test_wrong_password(self):
         self.signup()
