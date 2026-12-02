@@ -8,8 +8,8 @@
   <p>선배가 쓰던 살림을 이어서 받아요. (총 {{ total }}개)</p>
 {% endif %}
 <p>
-  <a href="{{ url_for('handover.handover_list', room_id=room.room_id if room else '') }}">전체</a>
-  {% for key, label in statuses.items() %} | <a href="{{ url_for('handover.handover_list', status=key, room_id=room.room_id if room else '') }}" {% if status == key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  <a href="{{ url_for('handover.handover_list', room_id=room.room_id if room else '') }}" {% if not status %}aria-current="page" style="font-weight:bold"{% endif %}>전체</a>
+  {% for key, label in statuses.items() %} | <a href="{{ url_for('handover.handover_list', status=key, room_id=room.room_id if room else '') }}" {% if status == key %}aria-current="page" style="font-weight:bold"{% endif %}>{{ label }}</a>{% endfor %}
   · <a href="{{ url_for('handover.register_handover') }}">물건 등록</a>
 </p>
 {% for item in handovers %}
@@ -19,6 +19,6 @@
     <p>{{ '무료 나눔' if item.price == 0 else '{:,}원'.format(item.price) }} · {{ item.condition_label }} · {{ item.room_title }}</p>
     <p>{{ item.owner_id }}{% if item.available_until %} · {{ item.available_until }}까지{% endif %}</p>
   </article>
-{% else %}<p>아직 등록된 물건이 없어요.</p>{% endfor %}
+{% else %}<p>{% if status == 'reserved' %}예약된 물건이 없어요. 다른 학생이 '받을게요'를 누르면 여기에 보여요.{% elif status == 'available' %}지금 나눔 중인 물건이 없어요.{% else %}아직 등록된 물건이 없어요.{% endif %}</p>{% endfor %}
 <nav aria-label="페이지">{% for n in range(1, page_count + 1) %}<a {% if n == page %}aria-current="page"{% endif %} href="{{ page_url(n) }}">{{ n }}</a> {% endfor %}</nav>
 {% endblock %}
