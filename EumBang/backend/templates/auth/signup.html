@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}회원가입{% endblock %}
+{% block content %}
+{# A 담당자의 백엔드 연동 확인용 기본 폼. 최종 UI는 프론트엔드 팀이 교체. #}
+<h1>이음방 회원가입</h1>
+<p>학교 이메일로 이화인임을 확인한 뒤 가입해요.</p>
+{% if error %}<p role="alert" style="color:#c0392b; font-weight:bold">가입할 수 없어요: {{ error }}</p>{% endif %}
+{% set f = form|default({}) %}
+<form action="{{ url_for('signup') }}" method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <p><label>아이디 <input name="id" required minlength="4" maxlength="20" pattern="[a-z0-9_]+" value="{{ f.get('id','') }}"></label> (영어 소문자, 숫자, _ 4~20자)</p>
+  <p><label>비밀번호 <input type="password" name="pw" required minlength="8" maxlength="64"></label> (8자 이상)</p>
+  <p><label>비밀번호 확인 <input type="password" name="pw_confirm" required minlength="8" maxlength="64"></label></p>
+  <p><label>닉네임 <input name="nickname" required minlength="2" maxlength="12" value="{{ f.get('nickname','') }}"></label></p>
+  <p><label>학교 이메일 <input type="email" name="email" required placeholder="아이디@ewha.ac.kr" value="{{ f.get('email','') }}"></label></p>
+  <fieldset><legend>이용 목적</legend>
+    {% for value, label in purposes.items() %}
+    <label><input type="radio" name="purpose" value="{{ value }}" required {% if f.get('purpose') == value %}checked{% endif %}> {{ label }}</label>
+    {% endfor %}
+  </fieldset>
+  <p><button type="submit">가입하기</button></p>
+</form>
+<p>이미 회원이신가요? <a href="{{ url_for('login') }}">로그인</a></p>
+{% endblock %}
