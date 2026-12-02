@@ -8,6 +8,7 @@ from pathlib import Path
 from werkzeug.datastructures import MultiDict
 
 from app import create_app
+from services.email_verification import EmailVerificationService, make_sender
 from services.handover_service import HandoverService
 from services.review_service import ReviewService
 from services.room_service import RoomService, parse_room
@@ -47,7 +48,8 @@ def create_demo_app(upload_folder):
     db = MemoryDatabase()
     rooms, users = RoomService(db), UserService(db)
     app = create_app(lambda: rooms, lambda: users,
-                     lambda: ReviewService(db), lambda: HandoverService(db))
+                     lambda: ReviewService(db), lambda: HandoverService(db),
+                     lambda: EmailVerificationService(db), make_sender(dev_only=True))
     app.config.update(ROOM_UPLOAD_FOLDER=str(upload_folder), SECRET_KEY='local-demo-only')
     for user_id, nickname in [('demo_owner', '소개하는 이화인'), ('demo_student', '방 찾는 이화인')]:
         users.create_user(dict(id=user_id, pw='DemoRoom123!', nickname=nickname,

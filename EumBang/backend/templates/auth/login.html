@@ -1,16 +1,129 @@
-{% extends 'base.html' %}
-{% block title %}로그인{% endblock %}
-{% block content %}
-{# A 담당자의 백엔드 연동 확인용 기본 폼. 최종 UI는 프론트엔드 팀이 교체. #}
-<h1>이음방 로그인</h1>
-<p>살아본 사람이 알려 주는 우리 동네, 이음방이에요.</p>
-{% if error %}<p role="alert" style="color:#c0392b; font-weight:bold">로그인할 수 없어요: {{ error }}</p>{% endif %}
-<form action="{{ url_for('login') }}" method="post">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <input type="hidden" name="next" value="{{ next }}">
-  <p><label>아이디 <input name="id" required maxlength="20" autocomplete="username" value="{{ user_id|default('') }}"></label></p>
-  <p><label>비밀번호 <input type="password" name="pw" required maxlength="64" autocomplete="current-password"></label></p>
-  <p><button type="submit">로그인</button></p>
-</form>
-<p>아직 회원이 아니신가요? <a href="{{ url_for('signup') }}">회원가입</a></p>
-{% endblock %}
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>이음방 로그인</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/auth/login.css') }}">
+</head>
+{#
+  프론트엔드 디자인(frontend/ieumbang/login.html)을 Flask로 옮긴 화면.
+  - 메뉴 바가 없는 독립 화면이라 base.html을 쓰지 않는다.
+  - 화면 상태(data-state): 처음엔 default, 서버가 error를 넘기면 error.
+  - 가짜 로그인(auth.js, localStorage)은 빼고, 폼을 서버 /login으로 보낸다.
+  - 로그인에 성공하면 완료 화면 대신 원래 가려던 페이지(기본: 방 찾기)로 바로 이동한다.
+#}
+<body data-state="{{ 'error' if error else 'default' }}">
+
+  <div class="frame" id="view-login">
+  <div class="stage">
+
+    <header class="brand">
+      <span class="brand-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>
+      </span>
+      <span class="brand-name">이음방</span>
+      <span class="brand-school">이화여자대학교</span>
+    </header>
+
+    <section class="hero">
+      <span class="badge">이화인을 위한 자취방 릴레이</span>
+      <h1>살아본 사람이<br>알려주는 우리 동네.</h1>
+      <p class="hero-desc s-default">같은 학교 학생이 살던 방을 이어서 구해요.<br>시설 정보부터 생활용품까지, 직접 듣고 안심하세요.</p>
+      <p class="hero-desc s-error">입력한 정보를 다시 확인하고<br>학교 이메일로 안전하게 시작하세요.</p>
+
+      <div class="feature s-default">
+        <span class="feature-icon">+</span>
+        <div>
+          <strong>같은 학교라서, 더 안심되는 만남</strong>
+          <span>이화 학교 이메일로 가입한 이화인만 이용할 수 있어요.</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <p class="eyebrow s-default">다시 만나 반가워요</p>
+      <p class="eyebrow s-error">다시 확인해 주세요</p>
+      <h2 class="s-default">이음방 로그인</h2>
+      <h2 class="s-error">로그인할 수 없어요</h2>
+      <p class="card-sub s-default">내 방을 올리거나, 새 방을 찾아보세요.</p>
+      <p class="card-sub s-error">{{ error }}</p>
+
+      <form id="login-form" action="{{ url_for('login') }}" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="next" value="{{ next }}">
+
+        <label class="label" for="uid">아이디</label>
+        <input class="input" id="uid" name="id" type="text" required maxlength="20"
+               autocomplete="username" placeholder="아이디를 입력해 주세요" value="{{ user_id|default('') }}">
+
+        <label class="label label-2" for="pw">비밀번호</label>
+        <div class="pw-wrap">
+          <input class="input" id="pw" name="pw" type="password" required maxlength="64"
+                 autocomplete="current-password" placeholder="비밀번호를 입력해 주세요">
+          <button type="button" class="eye s-default" id="eye" aria-label="비밀번호 보기">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M3 3l18 18"/></svg>
+          </button>
+        </div>
+
+        <div class="alert s-error" role="alert">
+          <span class="alert-icon">!</span>
+          <div>
+            <strong>{{ error }}</strong>
+            <span>다시 확인해 주세요.</span>
+          </div>
+        </div>
+
+        <button class="btn" type="submit">
+          <span class="s-default">로그인</span><span class="s-error">다시 로그인</span>
+        </button>
+      </form>
+
+      {# 아이디 찾기·비밀번호 재설정은 백엔드 기능이 없어서 빼 두었다. #}
+      <p class="signup s-default">아직 이음방 회원이 아니신가요? <a href="{{ url_for('signup') }}">회원가입</a></p>
+    </section>
+  </div><!-- /stage -->
+  </div>
+
+  <script>
+    (function () {
+      var body = document.body;
+      // 오류 화면에서 아이디·비밀번호를 고치기 시작하면 기본 화면으로 돌아간다.
+      ['uid', 'pw'].forEach(function (k) {
+        document.getElementById(k).addEventListener('input', function () {
+          body.setAttribute('data-state', 'default');
+        });
+      });
+      // 비밀번호 보기/숨기기
+      document.getElementById('eye').addEventListener('click', function () {
+        var pw = document.getElementById('pw');
+        var show = pw.type === 'password';
+        pw.type = show ? 'text' : 'password';
+        this.classList.toggle('shown', show);
+        this.setAttribute('aria-label', show ? '비밀번호 숨기기' : '비밀번호 보기');
+        pw.focus();
+      });
+      // 오류 화면이면 비밀번호 칸에 바로 커서를 둔다.
+      if (body.getAttribute('data-state') === 'error') document.getElementById('pw').focus();
+    })();
+  </script>
+  <script>
+    // 창 전체를 배경으로 채우고, 1370x1065 디자인 영역은 비율 유지로 맞춰 가운데 정렬 (스크롤 없음)
+    (function () {
+      var W = 1370, H = 1065, MAX = 1.5;
+      function fit() {
+        var fr = document.querySelector('.frame');
+        if (!fr || getComputedStyle(fr).display === 'none') return;
+        var s = Math.min(innerHeight / H, innerWidth / W, MAX);
+        fr.style.width = innerWidth / s + 'px';
+        fr.style.height = innerHeight / s + 'px';
+        fr.style.transform = 'scale(' + s + ')';
+        fr.querySelector('.stage').style.top = Math.max(0, (innerHeight / s - H) / 2) + 'px';
+      }
+      addEventListener('resize', fit);
+      new MutationObserver(fit).observe(document.body, { attributes: true });
+      fit();
+    })();
+  </script>
+</body>
+</html>
