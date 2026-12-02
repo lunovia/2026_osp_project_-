@@ -1,25 +1,33 @@
-{% extends 'base.html' %}
+{% extends 'rooms/ui_base.html' %}
 {% block title %}방 찾기{% endblock %}
 {% block content %}
-{# 가격 필터의 query string 단위는 원. 실제 지도 UI는 frontend 담당. #}
-<h1>방 찾기 ({{ total }}개)</h1>
-<a href="{{ url_for('rooms.register_room') }}">방 내놓기</a>
-<form action="{{ url_for('rooms.room_list') }}" method="get">
-  <label>검색 <input name="q" value="{{ filters.q }}"></label>
+<div class="room-heading"><div><p class="eyebrow">살던 학생이 소개하는 방</p><h1 class="ttl">나에게 맞는 방 찾기</h1><p class="sub">직접 살아본 이야기와 함께 다음 방을 찾아보세요.</p></div><a class="btn pri" href="{{ url_for('rooms.register_room') }}">+ 방 내놓기</a></div>
+<form class="panel room-filters" action="{{ url_for('rooms.room_list') }}" method="get">
+  <label class="f room-search">동네 · 방 이름 · 시설 <input class="in" name="q" maxlength="100" placeholder="대현동, 세탁기…" value="{{ filters.q }}"></label>
+  <div class="room-filter-grid">
   {% for field, label in [('min_rent','최소 월세 (원)'),('max_rent','최대 월세 (원)'),('max_deposit','최대 보증금 (원)'),('max_walk','최대 도보 시간 (분)')] %}
-    <label>{{ label }} <input type="number" min="0" name="{{ field }}" value="{{ filters[field] if filters[field] is not none else '' }}"></label>
+    <label class="f">{{ label }} <input class="in" type="number" min="0" name="{{ field }}" value="{{ filters[field] if filters[field] is not none else '' }}"></label>
   {% endfor %}
-  <label>방 종류 <select name="room_type"><option value="">전체</option>{% for type in room_types %}<option {% if filters.room_type==type %}selected{% endif %}>{{ type }}</option>{% endfor %}</select></label>
-  <fieldset><legend>필요한 시설</legend>{% for facility in facilities %}<label><input style="width:auto" type="checkbox" name="facility" value="{{ facility }}" {% if facility in filters.facilities %}checked{% endif %}>{{ facility }}</label>{% endfor %}</fieldset>
-  <label>정렬 <select name="sort">{% for key,label in [('newest','최신순'),('rent_asc','월세 낮은순'),('rent_desc','월세 높은순'),('distance','도보 시간순')] %}<option value="{{ key }}" {% if filters.sort==key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-  <button type="submit">검색</button>
+  <label class="f">방 종류 <select name="room_type"><option value="">전체</option>{% for type in room_types %}<option {% if filters.room_type==type %}selected{% endif %}>{{ type }}</option>{% endfor %}</select></label>
+  <label class="f">정렬 <select name="sort">{% for key,label in [('newest','최신순'),('rent_asc','월세 낮은순'),('rent_desc','월세 높은순'),('distance','도보 시간순')] %}<option value="{{ key }}" {% if filters.sort==key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  </div>
+  <details {% if filters.facilities %}open{% endif %}><summary>필요한 시설 {% if filters.facilities %}({{ filters.facilities|length }}){% endif %}</summary><div class="chips">{% for facility in facilities %}<label class="chip"><input type="checkbox" name="facility" value="{{ facility }}" {% if facility in filters.facilities %}checked{% endif %}> {{ facility }}</label>{% endfor %}</div></details>
+  <div class="acts"><a class="btn" href="{{ url_for('rooms.room_list') }}">조건 초기화</a><button class="btn pri" type="submit">검색하기</button></div>
 </form>
+<div class="room-results">
+<section aria-label="검색 결과"><h2 class="room-result-count">살던 학생이 소개한 방 <em>{{ total }}</em></h2>
+<div class="room-grid">
 {% for room in rooms %}
-  <article><h2><a href="{{ url_for('rooms.room_detail', room_id=room.room_id) }}">{{ room.title }}</a></h2>
-  {% if room.images %}<img width="150" src="{{ url_for('static', filename='room_uploads/' ~ room.images[0]) }}" alt="방 사진">{% endif %}
-  <p>{{ room.address }} · 월세 {{ room.monthly_rent // 10000 }} / 보증금 {{ room.deposit // 10000 }} (만원)</p></article>
-{% else %}<p>조건에 맞는 방이 없습니다.</p>{% endfor %}
-<nav aria-label="페이지">{% for n in range(1,page_count+1) %}<a {% if n==page %}aria-current="page"{% endif %} href="{{ page_url(n) }}">{{ n }}</a>{% endfor %}</nav>
-{# 프론트엔드 JS가 이 JSON을 읽어 지도 마커를 표시할 수 있다. #}
-<script id="room-map-data" type="application/json">{{ map_points|tojson }}</script>
+  <article class="card" data-room-id="{{ room.room_id }}"><a href="{{ url_for('rooms.room_detail', room_id=room.room_id) }}">
+  {% if room.images %}<img class="room-card-photo" src="{{ url_for('rooms.photo', filename=room.images[0]) }}" loading="lazy" alt="{{ room.title }} 방 사진">{% else %}<div class="room-no-photo">등록된 사진이 없어요</div>{% endif %}
+  <div class="bd"><div class="tags"><span class="tg">{{ room.room_type }}</span></div>
+  <h3>{{ room.title }}</h3><p class="lo">{{ room.address }}</p>
+  <p class="pr">월세 {{ room.monthly_rent // 10000 }} / 보증금 {{ room.deposit // 10000 }} <small>만원</small></p>
+  <p class="hint">입주 {{ room.available_date }}{% if room.walk_minutes is not none %} · 도보 {{ room.walk_minutes }}분{% endif %}</p></div></a></article>
+{% else %}<div class="room-empty"><h3>조건에 맞는 방이 없어요</h3><p>다른 동네나 시설로 검색해 보세요.</p><a class="btn" href="{{ url_for('rooms.room_list') }}">전체 방 보기</a></div>{% endfor %}
+</div>
+<nav class="room-pagination" aria-label="페이지">{% for n in range(1,page_count+1) %}<a {% if n==page %}aria-current="page"{% endif %} href="{{ page_url(n) }}">{{ n }}</a>{% endfor %}</nav>
+</section>
+<aside class="panel room-map-panel"><h2>방 위치</h2><p class="hint">검색 결과 전체의 공개용 위치예요. 마커를 누르면 방 정보를 볼 수 있어요.</p>{% include 'rooms/map.html' %}</aside>
+</div>
 {% endblock %}

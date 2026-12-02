@@ -5,8 +5,9 @@ import uuid
 import warnings
 from pathlib import Path
 
-from flask import Blueprint, current_app, jsonify, redirect, render_template, request, session, url_for
+from flask import Blueprint, current_app, jsonify, redirect, render_template, request, send_from_directory, session, url_for
 from PIL import Image, UnidentifiedImageError
+from werkzeug.exceptions import RequestEntityTooLarge
 
 from services.room_service import (FACILITIES, ROOM_TYPES, SORTS, ValidationError,
                                    map_points, paginate, parse_filters, parse_room)
@@ -73,6 +74,10 @@ def create_room_blueprint(service_factory):
     """
     bp = Blueprint('rooms', __name__, url_prefix='/rooms')
 
+    @bp.context_processor
+    def ui_context():
+        return {'room_endpoints': current_app.view_functions}
+
     def context(**values):
         # 새 디자인을 담당하는 frontend가 동일한 context를 사용할 수 있다.
         return {'room_types': ROOM_TYPES, 'facilities': FACILITIES, 'sorts': SORTS, **values}
@@ -82,17 +87,31 @@ def create_room_blueprint(service_factory):
 
     @bp.before_request
     def require_login():
+        if request.endpoint == 'rooms.design_asset':
+            return None
         # 이음방은 학교 계정 사용자 전용. 실제 이메일 인증은 A 담당자의 후속 작업.
         if not session.get('id'):
             if json_requested():
                 return jsonify(error='로그인이 필요해요.'), 401
             if request.method == 'GET':
-                return redirect(url_for('login'))
+                return redirect(url_for('login', next=request.full_path.rstrip('?')))
             return render_template('rooms/error.html', message='로그인이 필요해요.'), 401
 
     @bp.errorhandler(413)
     def too_large(_error):
         return render_template('rooms/error.html', message='업로드 용량 제한을 초과했어요.'), 413
+
+    @bp.get('/design-assets/<path:filename>')
+    def design_asset(filename):
+        # Reuse the team's styles without executing the static demo's auth/data JS.
+        if Path(filename).suffix.lower() not in {'.css', '.png', '.jpg', '.jpeg', '.webp', '.svg', '.woff', '.woff2'}:
+            return '', 404
+        return send_from_directory(Path(__file__).resolve().parents[2] / 'frontend', filename)
+
+    @bp.get('/photos/<filename>')
+    def photo(filename):
+        # All three features use this upload directory. It can be a persistent volume.
+        return send_from_directory(current_app.config['ROOM_UPLOAD_FOLDER'], filename)
 
     @bp.route('/register', methods=['GET', 'POST'])
     def register_room():
@@ -111,6 +130,8 @@ def create_room_blueprint(service_factory):
             files = [f for f in request.files.getlist('pictures') if f.filename]
             images = _save_images(files)
             room_id = service_factory().insert_room(data, images)
+        except RequestEntityTooLarge:
+            raise
         except ValidationError as exc:
             return render_template('rooms/register.html', **context(csrf_token=token, error=str(exc), form=request.form)), 400
         except Exception:
@@ -167,6 +188,6 @@ def create_room_blueprint(service_factory):
         # A 담당자의 후기/물려주기에는 같은 room_id를 전달해 연결한다.
         if json_requested():
             return jsonify(room=room)
-        return render_template('rooms/detail.html', room=room)
+        return render_template('rooms/detail.html', room=room, map_points=map_points([room]))
 
     return bp

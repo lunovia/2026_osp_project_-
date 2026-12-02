@@ -1,22 +1,39 @@
-{% extends 'base.html' %}
+{% extends 'rooms/ui_base.html' %}
 {% block title %}{{ room.title }}{% endblock %}
 {% block content %}
-<a href="{{ url_for('rooms.room_list') }}">방 목록</a>
-<h1>{{ room.title }}</h1>
-{% for name in room.images %}<img width="220" src="{{ url_for('static', filename='room_uploads/' ~ name) }}" alt="방 사진 {{ loop.index }}">{% endfor %}
-<p>{{ room.address }} · {{ room.room_type }} · {{ room.status }}</p>
-<p>월세 {{ room.monthly_rent // 10000 }} / 보증금 {{ room.deposit // 10000 }} / 관리비 {{ room.maintenance_fee // 10000 }} (만원)</p>
-<p>크기 {{ room.size if room.size is not none else '미입력' }}평 · 층 {{ room.floor if room.floor is not none else '미입력' }}</p>
-<p>입주 가능일 {{ room.available_date }}</p>
-<p>등록한 학생: {{ room.owner_id }}</p>
-<p>시설: {{ room.facilities|join(', ') }}</p>
-<h2>전 세입자 한마디</h2><p>{{ room.tenant_comment }}</p>
-<p>정문까지 예상 도보 시간: {{ room.walk_minutes if room.walk_minutes is not none else '미입력' }}분</p>
+<a class="crumb" href="{{ url_for('rooms.room_list') }}">← 방 목록으로</a>
+<div class="dt">
+<section aria-label="방 사진" class="room-gallery">
+{% if room.images %}
+<img class="room-hero-photo" data-gallery-main src="{{ url_for('rooms.photo', filename=room.images[0]) }}" alt="{{ room.title }} 방 사진 1">
+<div class="room-gallery-thumbs">{% for name in room.images %}<button type="button" data-gallery-photo aria-label="방 사진 {{ loop.index }} 보기" aria-pressed="{{ 'true' if loop.first else 'false' }}"><img src="{{ url_for('rooms.photo', filename=name) }}" alt="{{ room.title }} 방 사진 {{ loop.index }}" loading="lazy"></button>{% endfor %}</div>
+{% else %}<div class="room-no-photo">등록된 사진이 없어요</div>{% endif %}
+</section>
+<section class="info">
+<div class="tags"><span class="tg">{{ room.room_type }}</span><span class="tg pe">{{ {'available':'소개 중','reserved':'예약됨','closed':'마감'}.get(room.status, room.status) }}</span></div>
+<h1>{{ room.title }}</h1><p class="ad">{{ room.address }}</p>
+<p class="prc">월세 {{ room.monthly_rent // 10000 }}만 원 <small>/ 보증금 {{ room.deposit // 10000 }}만 원</small></p>
+<div class="kv"><span>관리비</span><b>{{ room.maintenance_fee // 10000 }}만 원</b></div>
+<div class="kv"><span>크기 · 층</span><b>{{ (room.size|string ~ '평') if room.size is not none else '크기 미입력' }} · {{ (room.floor|string ~ '층') if room.floor is not none else '층 미입력' }}</b></div>
+<div class="kv"><span>입주 가능일</span><b>{{ room.available_date }}</b></div>
+<div class="kv"><span>등록한 학생</span><b>{{ room.owner_id }}</b></div>
+<div class="kv"><span>정문까지 예상 도보</span><b>{{ (room.walk_minutes|string ~ '분') if room.walk_minutes is not none else '미입력' }}</b></div>
+<p class="hint">도보 시간은 등록자가 입력한 참고값이에요.</p>
+</section>
+</div>
+<div class="b3">
+<section class="panel"><h2>이 방의 시설</h2><div class="fc">{% for facility in room.facilities %}<span>{{ facility }}</span>{% else %}<p class="hint">등록된 시설 정보가 없어요.</p>{% endfor %}</div><h2>전 세입자 한마디</h2><p class="room-comment">{{ room.tenant_comment or '아직 소개가 없어요.' }}</p></section>
+<section class="panel"><h2>공개용 위치</h2>{% include 'rooms/map.html' %}</section>
+</div>
 {# A 담당자: room.room_id 기준으로 물려주기·후기 연동. #}
+<div class="b3">
+{% if 'handover.handover_list' in room_endpoints %}<section class="panel">
 <h2>이 방에서 물려주는 물건</h2>
 <p><a href="{{ url_for('handover.handover_list', room_id=room.room_id) }}">물려주기 물건 보기</a>
-{% if room.owner_id == session.get('id') %} | <a href="{{ url_for('handover.register_handover', room_id=room.room_id) }}">물건 등록</a>{% endif %}</p>
+{% if room.owner_id == session.get('id') %} | <a href="{{ url_for('handover.register_handover', room_id=room.room_id) }}">물건 등록</a>{% endif %}</p></section>{% endif %}
+{% if 'reviews.review_list' in room_endpoints %}<section class="panel">
 <h2>거주 후기</h2>
 <p><a href="{{ url_for('reviews.review_list', room_id=room.room_id) }}">이 방 후기 보기</a>
-{% if room.owner_id != session.get('id') %} | <a href="{{ url_for('reviews.register_review', room_id=room.room_id) }}">후기 쓰기</a>{% endif %}</p>
+{% if room.owner_id != session.get('id') %} | <a href="{{ url_for('reviews.register_review', room_id=room.room_id) }}">후기 쓰기</a>{% endif %}</p></section>{% endif %}
+</div>
 {% endblock %}

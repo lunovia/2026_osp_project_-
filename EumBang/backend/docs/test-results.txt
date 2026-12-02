@@ -1,3 +1,44 @@
+Current verification: 2026-12-02, room frontend integration branch
+Command (from EumBang/backend):
+  PYTHONDONTWRITEBYTECODE=1 ../../venv/bin/python -m unittest discover -s tests -q
+Latest result after Firebase configuration integration: Ran 65 tests. OK. No skipped tests.
+
+8 additional offline credential-selection tests verify dedicated/legacy configs,
+explicit overrides, automatic sibling key discovery, relative key resolution and
+invalid/missing credential handling. Original room UI verification below is retained.
+
+Live Firebase verification (read-only, 2026-12-02):
+- Service-account authentication succeeded.
+- Shallow reads of rooms/users/reviews/handovers succeeded.
+- RoomService search against the actual rooms node succeeded.
+- No records or Firebase rules were written or changed.
+- Real Flask app started on 127.0.0.1:5052; login/signup pages returned HTTP 200.
+- All credential files are ignored and untracked by Git.
+
+49 existing A+B tests plus 8 room UI integration checks:
+- Real A login returns to the requested room page.
+- Multipart upload, rendered gallery and both photo URLs with external storage.
+- Filtered map covers all matches; pagination preserves multiple facilities.
+- Empty results, missing room and optional coordinates.
+- Invalid registration preserves text/checkbox values and asks to reselect photos.
+- Design asset allowlist and upload path isolation.
+- Map payload escapes user content and detail shows only its own room.
+- Oversized registration returns 413 instead of a database failure.
+
+Browser check using demo_rooms.py (no Firebase):
+- A login, registration with photo previews/removal, rendered detail and image delivery.
+- Search finds the newly created room.
+- Narrow layout and expanded browser layout checked; no horizontal overflow observed.
+- No browser console warnings/errors observed.
+
+Limitations:
+- Actual Firebase read access now verified as noted above. Writes, rule changes and
+  end-to-end registration against the real DB were not performed by this check.
+- Kakao key was not configured; live SDK markers/location picking still need acceptance.
+- Persistent upload directory support tested; deployment backup schedule not configured.
+
+Historical initial run below (retained for reference; superseded by the result above):
+
 test_csrf_and_bad_image (test_room_backend.RoomRouteTests.test_csrf_and_bad_image) ... skipped 'Flask/Pillow not installed'
 test_login_required (test_room_backend.RoomRouteTests.test_login_required) ... skipped 'Flask/Pillow not installed'
 test_registration_list_detail_and_map (test_room_backend.RoomRouteTests.test_registration_list_detail_and_map) ... skipped 'Flask/Pillow not installed'

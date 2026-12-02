@@ -3,7 +3,7 @@
 import os
 from pathlib import Path
 
-from flask import Flask
+from flask import Flask, send_from_directory
 
 from database import RoomDBhandler
 from routes.auth import register_auth_routes
@@ -44,10 +44,16 @@ def create_app(service_factory=None, user_service_factory=None, review_service_f
         template_folder=str(Path(__file__).with_name("templates")),
     )
     app.config["SECRET_KEY"] = os.environ.get("FLASK_SECRET_KEY") or os.urandom(32)
-    app.config["ROOM_UPLOAD_FOLDER"] = str(
+    app.config["ROOM_UPLOAD_FOLDER"] = os.environ.get("ROOM_UPLOAD_FOLDER") or str(
         Path(app.root_path) / "static" / "room_uploads"
     )
+    app.config["KAKAO_MAP_JS_KEY"] = os.environ.get("KAKAO_MAP_JS_KEY", "")
     app.config["MAX_CONTENT_LENGTH"] = 52 * 1024 * 1024
+
+    @app.get('/static/room_uploads/<path:filename>')
+    def uploaded_photo(filename):
+        # Preserve A's existing image URLs when using an external persistent folder.
+        return send_from_directory(app.config['ROOM_UPLOAD_FOLDER'], filename)
 
     room_factory = service_factory or _firebase_service
     app.register_blueprint(create_room_blueprint(room_factory))
