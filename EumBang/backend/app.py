@@ -37,12 +37,6 @@ def create_app(service_factory=None, user_service_factory=None):
     app.register_blueprint(create_room_blueprint(service_factory or _firebase_service))
     register_auth_routes(app, user_service_factory or _firebase_user_service)
 
-    @app.get("/login")
-    def login():
-        # Authentication remains the A担当者 follow-up; this endpoint keeps the
-        # backend's unauthenticated HTML redirect explicit until then.
-        return "이음방 로그인은 frontend에서 진행합니다.", 401
-
     return app
 
 

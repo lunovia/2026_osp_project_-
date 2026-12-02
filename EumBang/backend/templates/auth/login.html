@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block title %}로그인{% endblock %}
+{% block content %}
+{# A 담당자의 백엔드 연동 확인용 기본 폼. 최종 UI는 프론트엔드 팀이 교체. #}
+<h1>이음방 로그인</h1>
+<p>살아본 사람이 알려 주는 우리 동네, 이음방이에요.</p>
+{% if error %}<p role="alert" style="color:#c0392b; font-weight:bold">로그인할 수 없어요: {{ error }}</p>{% endif %}
+<form action="{{ url_for('login') }}" method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="next" value="{{ next }}">
+  <p><label>아이디 <input name="id" required maxlength="20" autocomplete="username" value="{{ user_id|default('') }}"></label></p>
+  <p><label>비밀번호 <input type="password" name="pw" required maxlength="64" autocomplete="current-password"></label></p>
+  <p><button type="submit">로그인</button></p>
+</form>
+<p>아직 회원이 아니신가요? <a href="{{ url_for('signup') }}">회원가입</a></p>
+{% endblock %}

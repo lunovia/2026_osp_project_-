@@ -8,7 +8,7 @@ EwhaMarket이 쓰는 기존 'user' 노드와 섞이지 않도록 이음방 회�
 import re
 from datetime import datetime, timezone
 
-from werkzeug.security import generate_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
 EWHA_DOMAIN = 'ewha.ac.kr'
 PURPOSES = {'find': '방을 구해요', 'offer': '방을 내놓아요', 'both': '둘 다'}
@@ -81,3 +81,12 @@ class UserService:
         }
         self.db.child('users').child(data['id']).set(record)
         return record
+
+    def authenticate(self, user_id, pw):
+        """아이디와 비밀번호가 맞으면 회원 정보를, 아니면 None을 돌려준다."""
+        user = self.get_user((user_id or '').strip().lower())
+        if user is None or not pw:
+            return None
+        if not check_password_hash(user.get('pw_hash', ''), pw):
+            return None
+        return user

@@ -6,6 +6,19 @@
   <title>{% block title %}이음방{% endblock %}</title>
 </head>
 <body>
+  {# 백엔드 확인용 공통 메뉴. 최종 디자인은 프론트엔드 팀이 교체. #}
+  <nav>
+    <a href="{{ url_for('home') }}"><strong>이음방</strong></a>
+    {% if session.get('id') %}
+      | <a href="{{ url_for('rooms.room_list') }}">방 찾기</a>
+      | <a href="{{ url_for('rooms.register_room') }}">방 내놓기</a>
+      | {{ session.get('nickname', session.get('id')) }}님
+      | <a href="{{ url_for('logout') }}">로그아웃</a>
+    {% else %}
+      | <a href="{{ url_for('login') }}">로그인</a>
+      | <a href="{{ url_for('signup') }}">회원가입</a>
+    {% endif %}
+  </nav>
   <main>
     {% block content %}{% endblock %}
   </main>
