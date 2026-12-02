@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}{{ handover.item }}{% endblock %}
+{% block content %}
+<a href="{{ url_for('handover.handover_list') }}">물려주기 목록</a>
+{% if message %}<p role="status" style="color:#1e6b46; font-weight:bold">{{ message }}</p>{% endif %}
+<h1>{{ handover.item }} [{{ handover.status_label }}]</h1>
+{% for name in handover.images %}<img width="220" src="{{ url_for('static', filename='room_uploads/' ~ name) }}" alt="{{ handover.item }} 사진 {{ loop.index }}">{% endfor %}
+<p>{{ '무료 나눔' if handover.price == 0 else '{:,}원'.format(handover.price) }} · {{ handover.condition_label }}</p>
+<p>물려주는 학생: {{ handover.owner_id }}{% if handover.available_until %} · {{ handover.available_until }}까지 전달 가능{% endif %}</p>
+{% if room %}
+  <p>물건이 있는 방: <a href="{{ url_for('rooms.room_detail', room_id=room.room_id) }}">{{ room.title }}</a> ({{ room.address }})</p>
+{% else %}
+  <p>물건이 있는 방: 삭제된 방이에요.</p>
+{% endif %}
+{% if handover.description %}<h2>설명</h2><p style="white-space: pre-line">{{ handover.description }}</p>{% endif %}
+
+{% if handover.status == 'reserved' %}
+  <p>{% if handover.receiver_id == session.get('id') %}내가 받기로 한 물건이에요.{% else %}이미 예약된 물건이에요. (받는 학생: {{ handover.receiver_id }}){% endif %}</p>
+{% elif handover.owner_id == session.get('id') %}
+  <p>내가 등록한 물건이에요. 다른 학생의 신청을 기다리고 있어요.</p>
+{% else %}
+  <form action="{{ url_for('handover.claim_handover', handover_id=handover.handover_id) }}" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit">받을게요</button>
+  </form>
+{% endif %}
+{% endblock %}

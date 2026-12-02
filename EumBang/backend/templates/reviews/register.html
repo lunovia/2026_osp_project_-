@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block title %}후기 쓰기{% endblock %}
+{% block content %}
+{# A 담당자의 백엔드 연동 확인용 기본 폼. 최종 UI는 프론트엔드 팀이 교체. #}
+<h1>후기 쓰기</h1>
+<p>다음에 이 방을 구할 이화인에게 도움이 될 이야기를 남겨 주세요.</p>
+{% if error %}<p role="alert" style="color:#c0392b; font-weight:bold">저장할 수 없어요: {{ error }}</p>{% endif %}
+{% set f = form|default({}) %}
+{% if not rooms %}
+  <p>후기를 남길 수 있는 방이 아직 없어요. (내가 내놓은 방에는 후기를 쓸 수 없어요.)</p>
+{% else %}
+<form action="{{ url_for('reviews.register_review') }}" method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <p><label>후기를 남길 방
+    <select name="room_id" required>
+      <option value="">방을 선택해 주세요</option>
+      {% for room in rooms %}<option value="{{ room.room_id }}" {% if room.room_id == selected_room %}selected{% endif %}>{{ room.title }} · {{ room.address }}</option>{% endfor %}
+    </select></label></p>
+  <p><label>거주 기간
+    <select name="period" required>
+      <option value="">선택해 주세요</option>
+      {% for key, label in periods.items() %}<option value="{{ key }}" {% if f.get('period') == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label></p>
+  <p><label>제목 <input name="title" required maxlength="60" value="{{ f.get('title','') }}"></label></p>
+  <fieldset><legend>별점 (1~5)</legend>
+    <p><label>전체 별점 <input type="number" name="rating" min="1" max="5" required value="{{ f.get('rating','') }}"></label></p>
+    {% for key, label in rating_items.items() %}
+    <p><label>{{ label }} <input type="number" name="{{ key }}" min="1" max="5" required value="{{ f.get(key,'') }}"></label></p>
+    {% endfor %}
+  </fieldset>
+  <p><label>좋았던 점<br><textarea name="pros" required maxlength="1000" rows="4" cols="50">{{ f.get('pros','') }}</textarea></label></p>
+  <p><label>아쉬웠던 점 (선택)<br><textarea name="cons" maxlength="1000" rows="4" cols="50">{{ f.get('cons','') }}</textarea></label></p>
+  <p><label>사진 (선택, 최대 {{ max_images }}장) <input type="file" name="pictures" accept="image/*" multiple></label></p>
+  <p><button type="submit">후기 등록</button> <a href="{{ url_for('reviews.review_list') }}">취소</a></p>
+</form>
+{% endif %}
+{% endblock %}
