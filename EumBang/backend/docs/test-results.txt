@@ -1,4 +1,62 @@
-Current verification: 2026-12-02, room frontend integration branch
+Current verification: 2026-12-02, codex/integrate-original-ui-email
+Integrated on top of main 852fa13 (including teammate A's PR #9):
+- 94 Python tests passed; 3 offline Kakao lifecycle tests passed.
+- All original A auth/email-code/consent/phone tests remain and pass.
+- Added source/API signup tests: missing verification, mismatched email,
+  missing consent and expired code cannot create an account.
+- Both signup URL variants delegate to A's same handler, with no duplicate
+  create_user path in the frontend adapter. Phone uses A's normalized phone field.
+- EmailVerificationService, UserService, auth templates/styles, handover/review
+  services, frontend source and EwhaMarket match main unchanged.
+- Browser (temporary demo, no Firebase/real mail): send code, timer, successful
+  verification and transition to original account form verified; no JS errors.
+- Real SMTP delivery/Firebase writes were not performed in this verification.
+
+Earlier verification retained below:
+Kakao partial-map regression fix:
+- Enable original kakao-on canvas visibility before SDK Map construction.
+- Relayout only visible, nonzero canvases after an animation frame; preserve center.
+- Observe container resize, view switches, window load/resize and font readiness.
+- node --test tests/test_kakao_layout.cjs: 3 passed (offline SDK lifecycle regression).
+- Python suite: 75 passed; original frontend files unchanged.
+- Live browser could reach the login page but had no authenticated map session;
+  full live tile rendering was not visually confirmed in this check.
+
+Source frontend integration supersedes the earlier copied-layout attempt below.
+Latest suite: 75 passing tests, no skipped tests, in-memory DB only.
+- Source HTML element/attribute structures match for login/signup, home, map,
+  registration/detail, drafts, reviews/list/write/detail, inquiry and inbox.
+- Every original CSS file and ieumbang/common.js is served byte-for-byte.
+- Server login/logout/signup, CSRF, optional phone validation/storage and hashed
+  passwords; email checking never claims mailbox verification.
+- Multipart room/review uploads, source page data, photo delivery, original rating
+  fields, related records, API filtering/pagination/bounds and JSON errors.
+- Browser compared original files on 5054 with connected source pages on 5053:
+  computed style signatures matched for home, room form and room detail/gallery.
+  Original login completion, dropdown filtering and UUID room navigation worked.
+- No browser errors observed during this comparison. Real photo chooser and live
+  Kakao/Places/geocoding were not accepted end-to-end in this run.
+- A final repeat browser check after restart was blocked by automatic approval
+  review because the browser usage limit was reached. No bypass was attempted;
+  offline tests and JavaScript syntax checks were rerun successfully instead.
+- No frontend source, EwhaMarket, credentials, Firebase rules or real records changed.
+
+Previous copied-layout attempt (superseded):
+Latest result: Ran 69 tests in 3.735s. OK. No skipped tests; in-memory DB only.
+Original home, map/list, registration and detail layouts now reuse team source CSS.
+Added checks cover original form ratings/recommendations/residence persistence and
+validation, actual handover filtering/review counts, home/draft routes, and viewport
+search before pagination (including malformed bounds).
+JavaScript syntax checks and git diff --check passed.
+Browser: original page compositions, demo login, text draft save/resume and room
+navigation verified. Photo chooser verification was interrupted by a browser tool
+timeout; multipart upload/image delivery is covered by passing integration tests.
+Kakao SDK did not load on preview origin 127.0.0.1:5053. Its origin/network setup
+and live Places/markers/location picking need acceptance on the registered origin.
+The real Flask server was restarted on 127.0.0.1:5052 using existing local config.
+Original frontend, EwhaMarket and credentials have no changes in this revision.
+
+Previous verification retained below:
 Command (from EumBang/backend):
   PYTHONDONTWRITEBYTECODE=1 ../../venv/bin/python -m unittest discover -s tests -q
 Latest result after Firebase configuration integration: Ran 65 tests. OK. No skipped tests.

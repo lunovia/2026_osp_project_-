@@ -11,6 +11,7 @@ from routes.handover import create_handover_blueprint
 from routes.reviews import create_review_blueprint
 from routes.rooms import create_room_blueprint
 from services.email_verification import EmailVerificationService, make_sender
+from routes.original_frontend import register_original_frontend
 from services.handover_service import HandoverService
 from services.review_service import ReviewService
 from services.room_service import RoomService
@@ -62,14 +63,18 @@ def create_app(service_factory=None, user_service_factory=None, review_service_f
         return send_from_directory(app.config['ROOM_UPLOAD_FOLDER'], filename)
 
     room_factory = service_factory or _firebase_service
-    app.register_blueprint(create_room_blueprint(room_factory))
+    review_factory = review_service_factory or (lambda: ReviewService(room_factory().db))
+    handover_factory = handover_service_factory or (lambda: HandoverService(room_factory().db))
+    app.register_blueprint(create_room_blueprint(room_factory, review_factory, handover_factory))
     register_auth_routes(app, user_service_factory or _firebase_user_service,
                          verification_service_factory or _firebase_verification_service,
                          email_sender or make_sender(logger=app.logger))
-    app.register_blueprint(create_review_blueprint(review_service_factory or _firebase_review_service,
+    app.register_blueprint(create_review_blueprint(review_factory,
                                                    room_factory))
-    app.register_blueprint(create_handover_blueprint(handover_service_factory or _firebase_handover_service,
+    app.register_blueprint(create_handover_blueprint(handover_factory,
                                                      room_factory))
+    register_original_frontend(app, room_factory, user_service_factory or _firebase_user_service,
+                               review_factory, handover_factory)
 
     return app
 

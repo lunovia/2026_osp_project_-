@@ -1,6 +1,6 @@
-{% extends 'rooms/ui_base.html' %}
+{% extends 'base.html' %}
 {% block title %}오류 안내{% endblock %}
 {% block content %}
-<section class="panel room-empty"><h1>안내</h1><p class="room-alert" role="alert">{{ message }}</p>
+<section class="panel"><h1 class="ttl">안내</h1><p class="backend-error" role="alert">{{ message }}</p>
 <a class="btn pri" href="{{ url_for('rooms.room_list') }}">방 목록으로 돌아가기</a></section>
 {% endblock %}

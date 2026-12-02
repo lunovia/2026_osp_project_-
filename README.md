@@ -51,13 +51,47 @@ server-side and must never be shipped to the frontend or committed to Git.
 
 ## 이음방: connected room pages (B)
 
-Open the Flask app at `/rooms/` (list, filters, pagination, real room map),
+Open the Flask app at `/rooms/home` (original home), `/rooms/` (list, filters, room map),
 `/rooms/register` (multipart registration with photo previews), or
 `/rooms/<room_id>` (photo gallery, room details, links to A's reviews/handovers).
 Use A's `/signup` and `/login`; these pages share the server session.
-The original `EumBang/frontend/` files are preserved as design references.
-Opening those HTML files directly still opens the old static demo, not the connected app.
-The room UI reuses `frontend/ieumbang/common.css` and `frontend/files/style.css`.
+The Flask app now reads the actual HTML from `EumBang/frontend/`, including the
+original login/signup, home, map, room form/detail and Mary's review pages.
+`/frontend/files/index.html` and the original relative links work on the Flask server.
+Opening HTML directly from disk still opens the unconnected static demo.
+All source frontend files remain unchanged. CSS and `ieumbang/common.js` are served
+byte-for-byte: original menu (including 문의함), typography, grids, filters, stars,
+gallery and scaling. There is no replacement room stylesheet or copied room layout.
+The backend adds a base URL, escaped data/CSRF bootstrap, and transport adapters for
+demo scripts at response time. `routes/original_frontend.py` and `static/original-*.js`
+contain this connection; passwords/session authentication use the existing UserService.
+The source designs use a scaled desktop canvas; mobile styling is unchanged.
+
+The original rating sliders, recommendations and residence period now persist with
+the room; they are the owner's self-assessment, distinct from A's resident reviews.
+Details show real linked handovers and reviews. The source's scroll list receives
+all rooms, and its existing chips/dropdowns/sort work on those real records.
+The JSON list API retains its filters, pagination and all-result map points.
+Map-area search filters the entire current result set; nearby facilities use Kakao Places.
+The 5/10 minute controls indicate approximate 400/800m circles, not calculated routes.
+Drafts and favorites are stored only in the current browser, separately per account;
+draft photos must be selected again. Inquiry/visit controls clearly report that
+requests are not connected, and verified safety-route data is still pending.
+
+The source room form had hardcoded summary text rather than listing inputs. Those
+same elements are now editable: title, public address (optionally `· 정문 도보 N분`),
+`월세 50 / 보증금 500 / 관리비 5` (만원; management fee optional), residence period,
+`6.5평 · 3층`, and the existing tag for `YYYY-MM-DD` availability. No extra form rows
+or checkbox groups are inserted. The original five-photo UI submits actual selected
+files; sample thumbnails are not uploaded. Address geocoding is optional when Kakao
+is configured, with no fabricated coordinates on failure. Facilities/manual coordinates
+remain supported by the JSON/form API; the source form has no dedicated controls.
+Mary's review form keeps its layout; native prompts collect the residence period and
+four category scores missing from that source form. Video/edit/delete/helpful requests
+are explicitly marked pending. Signup uses A's real send-code/verify-code endpoints and the same signup handler.
+The server requires a verified matching email and consent on both legacy and JSON
+signup URLs; phone values use A's normalized phone field. The static demo bypass is
+never executed. SMTP and development mode follow A's existing configuration.
 
 Preview without Firebase, from the repository root:
 
@@ -102,8 +136,9 @@ PYTHONDONTWRITEBYTECODE=1 ../../venv/bin/python -m unittest discover -s tests -v
 
 Still pending: real Firebase/browser acceptance, configured Kakao verification,
 deployment and an actual backup schedule. Inquiry/visit requests and room edit/close
-are separate follow-ups if included in the agreed scope. A's login/review/handover
-design integration remains with A.
+are separate follow-ups if included in the agreed scope. Standalone handover pages
+retain A's existing templates because this frontend has no corresponding standalone
+handover designs; room handover cards link to them.
 
 ---
 
@@ -148,7 +183,7 @@ python EumBang/backend/app.py
 | `/reviews/` | 거주 후기 목록 · 상세 · 쓰기 | A |
 | `/handover/` | 물려주기 목록 · 상세 · 등록 · 받을게요 신청 | A |
 
-모든 화면은 같은 로그인 세션을 써요. `EumBang/frontend/`의 HTML 파일은 디자인 참고용으로 남겨 둔 것이라, 직접 열면 서버와 연결되지 않은 예전 데모 화면이 나와요.
+모든 화면은 같은 로그인 세션을 써요. Flask는 `EumBang/frontend/`의 원본 HTML과 CSS를 그대로 읽고 서버 데이터와 연결해요. 파일을 직접 열면 서버와 연결되지 않은 예전 데모 화면이 나와요.
 
 ## Firebase 없이 미리보기
 
@@ -204,4 +239,4 @@ python -m unittest discover -s tests -v
 - 실제 Firebase·브라우저에서 최종 확인, 카카오 지도 키 설정 확인
 - 배포와 사진 백업 일정
 - 문의·방문 신청, 방 수정·마감 기능 (합의한 범위에 들어가면 따로 진행)
-- 후기·물려주기 화면 디자인 연결 (A)
+- 독립 물려주기 화면 디자인 연결 (현재 원본 frontend에는 해당 화면이 없어 A의 템플릿 사용)

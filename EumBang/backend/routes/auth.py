@@ -26,8 +26,20 @@ def register_auth_routes(app, service_factory, verification_factory, send_code):
     send_code(email, code): 인증번호 메일을 보낸다. 실제로 보냈으면 True, 개발 모드면 False.
     """
 
+    def wants_json():
+        # Both URLs delegate to these same handlers; the source frontend must
+        # not have a separate signup path that skips email verification.
+        return request.args.get('format') == 'json' or request.endpoint == 'original_frontend.auth_action'
+
     def csrf_token():
         return session.setdefault('auth_csrf', secrets.token_urlsafe(32))
+
+    def json_session(user, status=200):
+        session.clear()
+        session['id'] = user['id']
+        session['nickname'] = user.get('nickname', user['id'])
+        return jsonify(ok=True, user={'id': user['id'], 'nick': session['nickname']},
+                       csrf_token=csrf_token()), status
 
     def check_csrf():
         # 다른 웹사이트가 몰래 가입·로그인 요청을 보내지 못하도록 폼의 숨은 토큰을 확인한다.
@@ -105,6 +117,8 @@ def register_auth_routes(app, service_factory, verification_factory, send_code):
     @app.route('/signup', methods=['GET', 'POST'], endpoint='signup')
     def signup():
         if session.get('id'):
+            if wants_json():
+                return json_error('이미 로그인되어 있어요. 먼저 로그아웃해 주세요.', 409)
             return redirect(url_for('rooms.room_list'))
         if request.method == 'GET':
             return signup_page()
@@ -116,18 +130,27 @@ def register_auth_routes(app, service_factory, verification_factory, send_code):
                 raise ValidationError('학교 이메일 인증을 먼저 완료해 주세요.', 'email')
             user = service_factory().create_user(data)
         except ValidationError as exc:
+            if wants_json():
+                return jsonify(ok=False, error=str(exc), field=exc.field), 400
             # 비밀번호 칸은 다시 채워 주지 않고, 나머지 입력값만 돌려준다.
             return signup_page(400, error=str(exc), error_field=exc.field, form=request.form)
         except Exception:
             current_app.logger.exception('Signup failed')
+            if wants_json():
+                return json_error('회원가입을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.', 503)
             return signup_page(503, error='회원가입을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.',
                                form=request.form)
         session.pop('verified_email', None)
+        if wants_json():
+            return json_session(user, 201)
         return render_template('auth/signup_done.html', nickname=user['nickname'])
 
     @app.route('/login', methods=['GET', 'POST'], endpoint='login')
     def login():
         if session.get('id'):
+            if wants_json():
+                return jsonify(ok=True, user={'id': session['id'], 'nick': session.get('nickname', session['id'])},
+                               csrf_token=csrf_token())
             return redirect(url_for('rooms.room_list'))
         if request.method == 'GET':
             return login_page()
@@ -135,16 +158,24 @@ def register_auth_routes(app, service_factory, verification_factory, send_code):
             check_csrf()
             user = service_factory().authenticate(request.form.get('id'), request.form.get('pw'))
         except ValidationError as exc:
+            if wants_json():
+                return json_error(str(exc), 400)
             return login_page(400, error=str(exc), user_id=request.form.get('id', ''))
         except Exception:
             current_app.logger.exception('Login failed')
+            if wants_json():
+                return json_error('로그인을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.', 503)
             return login_page(503, error='로그인을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.',
                               user_id=request.form.get('id', ''))
         if user is None:
+            if wants_json():
+                return json_error('아이디 또는 비밀번호가 맞지 않아요.', 401)
             # 아이디가 없는지, 비밀번호가 틀렸는지는 알려 주지 않는다. (아이디 추측 방지)
             return login_page(401, error='아이디 또는 비밀번호가 맞지 않아요.',
                               user_id=request.form.get('id', ''))
         target = _safe_next(request.form.get('next'))
+        if wants_json():
+            return json_session(user)
         # 로그인 전 세션을 비우고 새로 시작한다. (세션 고정 공격 방지)
         session.clear()
         session['id'] = user['id']
@@ -153,5 +184,12 @@ def register_auth_routes(app, service_factory, verification_factory, send_code):
 
     @app.route('/logout', methods=['GET', 'POST'], endpoint='logout')
     def logout():
+        if wants_json():
+            try:
+                check_csrf()
+            except ValidationError as exc:
+                return json_error(str(exc), 400)
         session.clear()
+        if wants_json():
+            return jsonify(ok=True)
         return redirect(url_for('login'))
