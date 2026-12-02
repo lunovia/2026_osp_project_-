@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}거주 후기{% endblock %}
+{% block content %}
+<h1>거주 후기</h1>
+{% if room %}
+  <p><a href="{{ url_for('rooms.room_detail', room_id=room.room_id) }}">{{ room.title }}</a>의 후기
+  {% if average is not none %}· 평균 별점 {{ average }}{% endif %}
+  · <a href="{{ url_for('reviews.review_list') }}">전체 후기 보기</a></p>
+{% else %}
+  <p>살아본 이화인이 남긴 솔직한 후기예요. (총 {{ total }}개)</p>
+{% endif %}
+<p><a href="{{ url_for('reviews.register_review', room_id=room.room_id if room else '') }}">후기 쓰기</a></p>
+{% for review in reviews %}
+  <article>
+    <h2><a href="{{ url_for('reviews.review_detail', review_id=review.review_id) }}">{{ review.title }}</a></h2>
+    {% if review.images %}<img width="150" src="{{ url_for('static', filename='room_uploads/' ~ review.images[0]) }}" alt="후기 사진">{% endif %}
+    <p>{{ '★' * review.rating }}{{ '☆' * (5 - review.rating) }} {{ review.rating }}.0 · {{ review.room_title }}</p>
+    <p>장점: {{ review.pros|truncate(60) }}</p>
+    {% if review.cons %}<p>단점: {{ review.cons|truncate(60) }}</p>{% endif %}
+    <p>{{ review.reviewer_id }} · 거주 {{ review.period_label }} · {{ review.created_at[:10] }}</p>
+  </article>
+{% else %}<p>아직 후기가 없어요.</p>{% endfor %}
+<nav aria-label="페이지">{% for n in range(1, page_count + 1) %}<a {% if n == page %}aria-current="page"{% endif %} href="{{ page_url(n) }}">{{ n }}</a> {% endfor %}</nav>
+{% endblock %}

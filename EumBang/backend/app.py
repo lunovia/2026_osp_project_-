@@ -7,7 +7,9 @@ from flask import Flask
 
 from database import RoomDBhandler
 from routes.auth import register_auth_routes
+from routes.reviews import create_review_blueprint
 from routes.rooms import create_room_blueprint
+from services.review_service import ReviewService
 from services.room_service import RoomService
 from services.user_service import UserService
 
@@ -22,7 +24,12 @@ def _firebase_user_service():
     return UserService(RoomDBhandler().db)
 
 
-def create_app(service_factory=None, user_service_factory=None):
+def _firebase_review_service():
+    """A 담당자: 거주 후기도 같은 Firebase 연결을 사용한다."""
+    return ReviewService(RoomDBhandler().db)
+
+
+def create_app(service_factory=None, user_service_factory=None, review_service_factory=None):
     """Build the room backend, allowing tests to inject an in-memory service."""
     app = Flask(
         __name__,
@@ -34,8 +41,11 @@ def create_app(service_factory=None, user_service_factory=None):
     )
     app.config["MAX_CONTENT_LENGTH"] = 52 * 1024 * 1024
 
-    app.register_blueprint(create_room_blueprint(service_factory or _firebase_service))
+    room_factory = service_factory or _firebase_service
+    app.register_blueprint(create_room_blueprint(room_factory))
     register_auth_routes(app, user_service_factory or _firebase_user_service)
+    app.register_blueprint(create_review_blueprint(review_service_factory or _firebase_review_service,
+                                                   room_factory))
 
     return app
 

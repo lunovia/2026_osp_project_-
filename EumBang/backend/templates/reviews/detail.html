@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}{{ review.title }}{% endblock %}
+{% block content %}
+<a href="{{ url_for('reviews.review_list') }}">후기 목록</a>
+<h1>{{ review.title }}</h1>
+<p>{{ '★' * review.rating }}{{ '☆' * (5 - review.rating) }} {{ review.rating }}.0</p>
+<p>{{ review.reviewer_id }} · 거주 {{ review.period_label }} · {{ review.created_at[:10] }}</p>
+{% if room %}
+  <p>후기를 남긴 방: <a href="{{ url_for('rooms.room_detail', room_id=room.room_id) }}">{{ room.title }}</a>
+  ({{ room.address }} · 월세 {{ room.monthly_rent // 10000 }} / 보증금 {{ room.deposit // 10000 }} 만원)</p>
+{% else %}
+  <p>후기를 남긴 방: 삭제된 방이에요.</p>
+{% endif %}
+<h2>항목별 평가</h2>
+<ul>{% for key, label in rating_items.items() %}<li>{{ label }}: {{ review.ratings[key] if review.ratings[key] is not none else '-' }}점</li>{% endfor %}</ul>
+<h2>좋았던 점</h2><p style="white-space: pre-line">{{ review.pros }}</p>
+{% if review.cons %}<h2>아쉬웠던 점</h2><p style="white-space: pre-line">{{ review.cons }}</p>{% endif %}
+{% for name in review.images %}<img width="220" src="{{ url_for('static', filename='room_uploads/' ~ name) }}" alt="후기 사진 {{ loop.index }}">{% endfor %}
+{% endblock %}

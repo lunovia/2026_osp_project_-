@@ -12,6 +12,7 @@
     {% if session.get('id') %}
       | <a href="{{ url_for('rooms.room_list') }}">방 찾기</a>
       | <a href="{{ url_for('rooms.register_room') }}">방 내놓기</a>
+      | <a href="{{ url_for('reviews.review_list') }}">후기</a>
       | {{ session.get('nickname', session.get('id')) }}님
       | <a href="{{ url_for('logout') }}">로그아웃</a>
     {% else %}
