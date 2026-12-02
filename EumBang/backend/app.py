@@ -10,6 +10,7 @@ from routes.auth import register_auth_routes
 from routes.handover import create_handover_blueprint
 from routes.reviews import create_review_blueprint
 from routes.rooms import create_room_blueprint
+from services.email_verification import EmailVerificationService, make_sender
 from services.handover_service import HandoverService
 from services.review_service import ReviewService
 from services.room_service import RoomService
@@ -36,8 +37,13 @@ def _firebase_handover_service():
     return HandoverService(RoomDBhandler().db)
 
 
+def _firebase_verification_service():
+    """A 담당자: 학교 이메일 인증번호 기록도 같은 Firebase에 둔다."""
+    return EmailVerificationService(RoomDBhandler().db)
+
+
 def create_app(service_factory=None, user_service_factory=None, review_service_factory=None,
-               handover_service_factory=None):
+               handover_service_factory=None, verification_service_factory=None, email_sender=None):
     """Build the room backend, allowing tests to inject an in-memory service."""
     app = Flask(
         __name__,
@@ -57,7 +63,9 @@ def create_app(service_factory=None, user_service_factory=None, review_service_f
 
     room_factory = service_factory or _firebase_service
     app.register_blueprint(create_room_blueprint(room_factory))
-    register_auth_routes(app, user_service_factory or _firebase_user_service)
+    register_auth_routes(app, user_service_factory or _firebase_user_service,
+                         verification_service_factory or _firebase_verification_service,
+                         email_sender or make_sender(logger=app.logger))
     app.register_blueprint(create_review_blueprint(review_service_factory or _firebase_review_service,
                                                    room_factory))
     app.register_blueprint(create_handover_blueprint(handover_service_factory or _firebase_handover_service,

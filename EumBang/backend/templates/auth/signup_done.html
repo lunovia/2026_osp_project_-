@@ -1,7 +1,33 @@
-{% extends 'base.html' %}
-{% block title %}가입 완료{% endblock %}
-{% block content %}
-<h1>회원가입이 완료되었어요!</h1>
-<p>{{ nickname }}님, 이음방에 오신 걸 환영해요.</p>
-<a href="{{ url_for('login') }}">로그인하러 가기</a>
-{% endblock %}
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>이음방 가입 완료</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/auth/signup.css') }}">
+</head>
+{# 프론트엔드 디자인 signup.html의 3단계(가입 완료) 화면. #}
+<body data-view="done">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+  <div class="done" id="frame-done">
+    <div class="done-card">
+      <header class="brand brand-light">
+        <span class="brand-icon"><svg><use href="#i-home"/></svg></span>
+        <span class="brand-name">이음방</span>
+        <span class="brand-school">이화여자대학교</span>
+      </header>
+    </div>
+    <div class="done-body">
+      <span class="done-check">
+        <svg viewBox="0 0 64 64" fill="none" stroke="#206B57" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 33l14 14 27-30"/></svg>
+      </span>
+      <h2 class="done-title">회원가입이 완료되었어요!</h2>
+      <p class="done-sub">{{ nickname }}님, 이화인을 위한 가장 가까운 방, 이음방에 오신 걸 환영해요.</p>
+      <a class="done-btn" href="{{ url_for('login') }}">로그인하고 시작하기</a>
+      <p class="done-note">살아본 사람의 정보로 더 안심되는 자취</p>
+    </div>
+  </div>
+</body>
+</html>

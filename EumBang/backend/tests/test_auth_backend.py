@@ -1,7 +1,11 @@
 """실제 Firebase 없이 A 담당자의 회원가입·로그인·로그아웃 로직을 검증한다."""
 import re
 import unittest
+import unittest.mock
 
+from services.email_verification import (EmailVerificationService, VerificationError,
+                                         build_message, load_mail_config)
+from services.review_service import ReviewService
 from services.room_service import RoomService
 from services.user_service import UserService, ValidationError, is_ewha_email, parse_signup
 from tests.test_room_backend import FakeFirebase
@@ -9,7 +13,7 @@ from tests.test_room_backend import FakeFirebase
 
 def signup_form(**changes):
     return {'id': 'ewha_in', 'pw': 'password123', 'pw_confirm': 'password123',
-            'nickname': '이화인', 'email': 'ewha_in@ewha.ac.kr', 'purpose': 'find'} | changes
+            'nickname': '이화인', 'email': 'ewha_in@ewha.ac.kr', 'purpose': 'find', 'agree': 'on'} | changes
 
 
 class SignupServiceTests(unittest.TestCase):
@@ -72,9 +76,18 @@ class SignupRouteTests(unittest.TestCase):
     def setUp(self):
         self.db = FakeFirebase()
         app = create_app(service_factory=lambda: RoomService(self.db),
-                         user_service_factory=lambda: UserService(self.db))
+                         user_service_factory=lambda: UserService(self.db),
+                         review_service_factory=lambda: ReviewService(self.db),
+                         verification_service_factory=lambda: EmailVerificationService(self.db),
+                         email_sender=lambda email, code: False)
         app.config['TESTING'] = True
         self.client = app.test_client()
+        # 인증번호 단계는 EmailVerificationRouteTests에서 따로 검사하고, 여기서는 인증을 마친 상태로 시작한다.
+        self.mark_verified()
+
+    def mark_verified(self, email='ewha_in@ewha.ac.kr'):
+        with self.client.session_transaction() as session:
+            session['verified_email'] = email
 
     def token(self, path='/signup'):
         response = self.client.get(path)
@@ -102,6 +115,34 @@ class SignupRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertNotIn('users', self.db.store)
 
+    def test_signup_needs_agreement_and_marks_field(self):
+        response = self.client.post('/signup', data=signup_form(csrf_token=self.token(), agree=''))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('동의해 주세요', response.data.decode())
+        self.assertNotIn('users', self.db.store)
+        response = self.client.post('/signup', data=signup_form(csrf_token=self.token(), nickname='a'))
+        html = response.data.decode()
+        self.assertIn('data-view="account"', html)
+        self.assertRegex(html, r'class="input err" id="nick"')
+
+    def test_signup_optional_phone(self):
+        response = self.client.post('/signup', data=signup_form(csrf_token=self.token(), phone='010-1234-5678'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.db.store['users']['ewha_in']['phone'], '01012345678')
+        self.mark_verified('o@ewha.ac.kr')
+        response = self.client.post('/signup', data=signup_form(csrf_token=self.token(), id='other1',
+                                                                email='o@ewha.ac.kr', phone='12'))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('전화번호', response.data.decode())
+
+    def test_login_error_shows_design_error_state(self):
+        response = self.client.post('/login', data=dict(id='nobody', pw='wrongpass1',
+                                                        csrf_token=self.token('/login')))
+        html = response.data.decode()
+        self.assertIn('data-state="error"', html)
+        self.assertIn('value="nobody"', html)
+        self.assertNotIn('wrongpass1', html)
+
     def test_logged_in_user_redirected(self):
         with self.client.session_transaction() as session:
             session['id'] = 'ewha_in'
@@ -124,8 +165,9 @@ class SignupRouteTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             self.assertEqual(session['id'], 'ewha_in')
             self.assertEqual(session['nickname'], '이화인')
-        # B 담당자의 방 목록이 로그인 후 열리고, 공통 메뉴에 닉네임이 보인다.
-        page = self.client.get('/rooms/')
+        # 로그인 후 방 목록이 열리고, 공통 메뉴(base.html)를 쓰는 화면에 닉네임이 보인다.
+        self.assertEqual(self.client.get('/rooms/').status_code, 200)
+        page = self.client.get('/reviews/')
         self.assertEqual(page.status_code, 200)
         self.assertIn('<b>이화인</b> 님', page.data.decode())
 
@@ -165,6 +207,144 @@ class SignupRouteTests(unittest.TestCase):
         self.signup()
         self.login()
         self.assertTrue(self.client.get('/').location.endswith('/rooms/'))
+
+
+class EmailVerificationServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.clock = [1000.0]
+        self.service = EmailVerificationService(FakeFirebase(), now=lambda: self.clock[0])
+
+    def test_code_is_six_digits_and_not_stored_in_plain_text(self):
+        code = self.service.issue('a@ewha.ac.kr')
+        self.assertRegex(code, r'^\d{6}$')
+        self.assertNotIn(code, str(self.service.db.store))
+        self.assertTrue(self.service.verify('a@ewha.ac.kr', code))
+        with self.assertRaises(VerificationError):   # 한 번 쓰면 끝
+            self.service.verify('a@ewha.ac.kr', code)
+
+    def test_expired_code(self):
+        code = self.service.issue('a@ewha.ac.kr')
+        self.clock[0] += 181
+        with self.assertRaises(VerificationError) as ctx:
+            self.service.verify('a@ewha.ac.kr', code)
+        self.assertEqual(ctx.exception.kind, 'expired')
+
+    def test_too_many_wrong_codes(self):
+        code = self.service.issue('a@ewha.ac.kr')
+        wrong = '000000' if code != '000000' else '111111'
+        for _ in range(4):
+            with self.assertRaises(VerificationError) as ctx:
+                self.service.verify('a@ewha.ac.kr', wrong)
+            self.assertEqual(ctx.exception.kind, 'invalid')
+        with self.assertRaises(VerificationError) as ctx:
+            self.service.verify('a@ewha.ac.kr', wrong)
+        self.assertEqual(ctx.exception.kind, 'expired')
+        with self.assertRaises(VerificationError):   # 맞는 번호도 이제는 안 됨
+            self.service.verify('a@ewha.ac.kr', code)
+
+    def test_resend_wait(self):
+        self.service.issue('a@ewha.ac.kr')
+        with self.assertRaises(VerificationError) as ctx:
+            self.service.issue('a@ewha.ac.kr')
+        self.assertEqual(ctx.exception.kind, 'wait')
+        self.clock[0] += 31
+        self.service.issue('a@ewha.ac.kr')
+
+    def test_mail_message(self):
+        message = build_message('eumbang.ewha@gmail.com', 'a@ewha.ac.kr', '123456')
+        self.assertIn('이음방', message['From'])
+        self.assertEqual(message['To'], 'a@ewha.ac.kr')
+        self.assertIn('123456', message.get_content())
+
+    def test_mail_config_from_environment(self):
+        with unittest.mock.patch.dict('os.environ', {'EUMBANG_MAIL_USER': 'x@gmail.com',
+                                                     'EUMBANG_MAIL_APP_PASSWORD': 'abcd'}):
+            self.assertEqual(load_mail_config(), {'user': 'x@gmail.com', 'app_password': 'abcd'})
+
+
+@unittest.skipIf(create_app is None, 'Flask/Pillow not installed')
+class EmailVerificationRouteTests(unittest.TestCase):
+    def setUp(self):
+        self.db = FakeFirebase()
+        self.sent = []
+        self.fail_mail = False
+
+        def sender(email, code):
+            if self.fail_mail:
+                raise OSError('smtp down')
+            self.sent.append((email, code))
+            return True
+
+        app = create_app(service_factory=lambda: RoomService(self.db),
+                         user_service_factory=lambda: UserService(self.db),
+                         verification_service_factory=lambda: EmailVerificationService(self.db),
+                         email_sender=sender)
+        app.config['TESTING'] = True
+        self.client = app.test_client()
+        page = self.client.get('/signup')
+        self.csrf = re.search(rb'name="csrf_token" value="([^"]+)"', page.data).group(1).decode()
+
+    def send(self, email='ewha_in@ewha.ac.kr'):
+        return self.client.post('/signup/send-code', data={'email': email, 'csrf_token': self.csrf})
+
+    def verify(self, code, email='ewha_in@ewha.ac.kr'):
+        return self.client.post('/signup/verify-code', data={'email': email, 'code': code,
+                                                             'csrf_token': self.csrf})
+
+    def test_full_signup_with_email_code(self):
+        response = self.send(' EWHA_IN@ewha.ac.kr ')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json['email'], 'ewha_in@ewha.ac.kr')
+        self.assertFalse(response.json['dev_mode'])
+        email, code = self.sent[-1]
+        self.assertEqual(email, 'ewha_in@ewha.ac.kr')
+        self.assertNotIn(code, response.get_data(as_text=True))   # 번호는 화면으로 새지 않는다
+        self.assertEqual(self.verify(code).status_code, 200)
+        response = self.client.post('/signup', data=signup_form(csrf_token=self.csrf))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('ewha_in', self.db.store['users'])
+        with self.client.session_transaction() as session:
+            self.assertNotIn('verified_email', session)
+
+    def test_signup_without_verification_is_rejected(self):
+        response = self.client.post('/signup', data=signup_form(csrf_token=self.csrf))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('인증을 먼저', response.data.decode())
+        self.assertNotIn('users', self.db.store)
+
+    def test_verified_email_must_match_signup_email(self):
+        self.send()
+        self.verify(self.sent[-1][1])
+        response = self.client.post('/signup', data=signup_form(csrf_token=self.csrf, email='other@ewha.ac.kr'))
+        self.assertEqual(response.status_code, 400)
+        self.assertNotIn('users', self.db.store)
+
+    def test_wrong_code(self):
+        self.send()
+        code = self.sent[-1][1]
+        response = self.verify('000000' if code != '000000' else '111111')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json['kind'], 'invalid')
+        self.assertIn('남은 횟수 4번', response.json['error'])
+
+    def test_send_code_checks_email(self):
+        self.assertEqual(self.send('a@gmail.com').status_code, 400)
+        UserService(self.db).create_user({'id': 'taken', 'pw': 'password123', 'nickname': '이화',
+                                          'email': 'ewha_in@ewha.ac.kr', 'purpose': 'find'})
+        self.assertEqual(self.send().status_code, 409)
+        self.assertEqual(self.sent, [])
+
+    def test_send_code_needs_csrf_and_waits(self):
+        response = self.client.post('/signup/send-code', data={'email': 'ewha_in@ewha.ac.kr', 'csrf_token': 'bad'})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.send().status_code, 200)
+        self.assertEqual(self.send().status_code, 429)
+
+    def test_mail_failure_can_retry_immediately(self):
+        self.fail_mail = True
+        self.assertEqual(self.send().status_code, 503)
+        self.fail_mail = False
+        self.assertEqual(self.send().status_code, 200)
 
 
 if __name__ == '__main__':

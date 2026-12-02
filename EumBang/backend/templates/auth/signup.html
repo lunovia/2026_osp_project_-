@@ -1,24 +1,300 @@
-{% extends 'base.html' %}
-{% block title %}회원가입{% endblock %}
-{% block content %}
-{# A 담당자의 백엔드 연동 확인용 기본 폼. 최종 UI는 프론트엔드 팀이 교체. #}
-<h1>이음방 회원가입</h1>
-<p>학교 이메일로 이화인임을 확인한 뒤 가입해요.</p>
-{% if error %}<p role="alert" style="color:#c0392b; font-weight:bold">가입할 수 없어요: {{ error }}</p>{% endif %}
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>이음방 회원가입</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/auth/signup.css') }}">
+</head>
+{#
+  프론트엔드 디자인(frontend/ieumbang/signup.html)을 Flask로 옮긴 화면.
+  - 1단계: '인증번호 받기' → 서버가 학교 메일로 6자리 번호를 보냄 → '인증하기'로 확인
+    (아래 JS가 /signup/send-code, /signup/verify-code 를 fetch로 부른다)
+  - 2단계: 계정 정보 입력 → '가입하기'를 누르면 서버 /signup으로 폼 전송.
+    서버는 세션에 '인증 완료'로 기록된 이메일과 같은지 다시 확인한다.
+  - 화면 상태(data-view): email | email-error | verified | account
+  - 서버 검사에서 걸리면 문제가 된 단계와 칸(error_field)을 보여 준다.
+#}
 {% set f = form|default({}) %}
-<form action="{{ url_for('signup') }}" method="post">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <p><label>아이디 <input name="id" required minlength="4" maxlength="20" pattern="[a-z0-9_]+" value="{{ f.get('id','') }}"></label> (영어 소문자, 숫자, _ 4~20자)</p>
-  <p><label>비밀번호 <input type="password" name="pw" required minlength="8" maxlength="64"></label> (8자 이상)</p>
-  <p><label>비밀번호 확인 <input type="password" name="pw_confirm" required minlength="8" maxlength="64"></label></p>
-  <p><label>닉네임 <input name="nickname" required minlength="2" maxlength="12" value="{{ f.get('nickname','') }}"></label></p>
-  <p><label>학교 이메일 <input type="email" name="email" required placeholder="아이디@ewha.ac.kr" value="{{ f.get('email','') }}"></label></p>
-  <fieldset><legend>이용 목적</legend>
-    {% for value, label in purposes.items() %}
-    <label><input type="radio" name="purpose" value="{{ value }}" required {% if f.get('purpose') == value %}checked{% endif %}> {{ label }}</label>
-    {% endfor %}
-  </fieldset>
-  <p><button type="submit">가입하기</button></p>
-</form>
-<p>이미 회원이신가요? <a href="{{ url_for('login') }}">로그인</a></p>
-{% endblock %}
+{% if error_field == 'email' or not verified_email %}{% set view = 'email' %}
+{% elif f %}{% set view = 'account' %}
+{% else %}{% set view = 'verified' %}{% endif %}
+{% set shown_email = f.get('email') or verified_email or '' %}
+{% macro err(name) %}{% if error_field == name %} err{% endif %}{% endmacro %}
+<body data-view="{{ view }}">
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+
+  <div class="frame" id="frame-steps">
+  <div class="stage">
+    <header class="brand">
+      <a class="brand-link" href="{{ url_for('login') }}">
+        <span class="brand-icon"><svg><use href="#i-home"/></svg></span>
+        <span class="brand-name">이음방</span>
+      </a>
+      <span class="brand-school">이화여자대학교</span>
+    </header>
+
+    <h1 class="page-title v-email">이화인임을 확인해 주세요</h1>
+    <p class="page-sub v-email">학교 이메일 인증 후 이음방을 이용할 수 있어요.</p>
+
+    <h1 class="page-title v-email-error">인증번호를 다시 확인해 주세요</h1>
+    <p class="page-sub v-email-error">입력한 번호가 일치하지 않아요. 이메일을 확인해 주세요.</p>
+
+    <h1 class="page-title v-verified">이화인 인증이 완료되었어요</h1>
+    <p class="page-sub v-verified">이제 이화인을 위한 방을 찾아볼 수 있어요.</p>
+
+    <h1 class="page-title v-account">나만의 계정을 만들어 주세요</h1>
+    <p class="page-sub v-account">이음방에서 사용할 정보를 입력해 주세요.</p>
+
+    <ol class="stepper v-email v-email-error v-account">
+      <li class="step" data-step="1"><b>1</b><span>이메일 인증</span></li>
+      <li class="bar"></li>
+      <li class="step" data-step="2"><b>2</b><span>계정 정보</span></li>
+      <li class="bar bar-off"></li>
+      <li class="step"><b>3</b><span>가입 완료</span></li>
+    </ol>
+
+    <!-- ---- 1단계: 이메일 인증 카드 (기본 / 오류) ---- -->
+    <section class="card card-email v-email v-email-error">
+      <h2 class="v-email">학교 이메일 인증</h2>
+      <p class="card-sub v-email">이화여대 이메일로 인증번호를 보내드려요.</p>
+      <h2 class="v-email-error">인증번호 입력</h2>
+      <p class="card-sub v-email-error"><span class="sent-to">{{ shown_email }}</span> 로 발송된 번호를 입력해 주세요.</p>
+
+      <div class="v-email">
+        <label class="label" for="email">학교 이메일 <em>*</em></label>
+        <div class="row">
+          <div class="input-box{{ err('email') }}" id="email-box">
+            <input id="email" type="email" maxlength="80" autocomplete="email"
+                   placeholder="예: 12345678@ewha.ac.kr" value="{{ shown_email }}">
+          </div>
+          <button class="btn-sub" type="button" id="send-code">인증번호 받기</button>
+        </div>
+        <p class="send-msg{% if error_field == 'email' %} is-error{% endif %}" id="send-msg" role="status">{{ error if error_field == 'email' else '' }}</p>
+      </div>
+
+      <div class="code-block">
+        <label class="label" for="code">인증번호</label>
+        <div class="row">
+          <div class="input-box" id="code-box">
+            <input id="code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code"
+                   placeholder="6자리 인증번호를 입력해 주세요">
+            <span class="timer" id="timer" hidden>03:00</span>
+          </div>
+          <button class="btn-main" type="button" id="verify">
+            <span class="v-email">인증하기</span><span class="v-email-error">다시 인증하기</span>
+          </button>
+        </div>
+        <p class="field-error v-email-error"><i>!</i><span id="code-error">인증번호가 올바르지 않아요. 다시 입력해 주세요.</span></p>
+        <p class="resend v-email-error">인증번호를 받지 못하셨나요? <a href="#" id="resend">인증번호 재전송</a></p>
+        <p class="login-link v-email">이미 회원이신가요? <a href="{{ url_for('login') }}">로그인</a></p>
+      </div>
+    </section>
+
+    <!-- ---- 1단계 완료 카드 ---- -->
+    <section class="card card-verified v-verified">
+      <span class="check-badge"><svg viewBox="0 0 64 64" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 33l14 14 25-28"/></svg></span>
+      <h2>학교 이메일 인증 완료</h2>
+      <div class="email-pill"><i></i><span class="verified-email">{{ verified_email }}</span></div>
+      <button class="btn-wide" type="button" id="to-account">계정 정보 입력하기</button>
+    </section>
+
+    <!-- ---- 2단계: 계정 정보 카드 ---- -->
+    <section class="card card-account v-account">
+      <form id="account-form" action="{{ url_for('signup') }}" method="post" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="email" id="account-email-input" value="{{ verified_email }}">
+        <div class="verified-bar"><span class="verified-email">{{ verified_email }}</span><b>인증 완료</b></div>
+
+        <div class="grid">
+          <div class="field">
+            <label class="label" for="uid">아이디 <em>*</em></label>
+            <input class="input{{ err('id') }}" id="uid" name="id" maxlength="20" autocomplete="username"
+                   placeholder="영어 소문자, 숫자, 밑줄(_) 4~20자" value="{{ f.get('id', '') }}">
+          </div>
+          <div class="field">
+            <label class="label" for="nick">닉네임 <em>*</em></label>
+            <input class="input{{ err('nickname') }}" id="nick" name="nickname" maxlength="12"
+                   placeholder="이음방에서 사용할 이름 (2~12자)" value="{{ f.get('nickname', '') }}">
+          </div>
+          <div class="field">
+            <label class="label" for="tel">전화번호 (선택)</label>
+            <input class="input{{ err('phone') }}" id="tel" name="phone" maxlength="13" inputmode="tel"
+                   placeholder="010-1234-5678" value="{{ f.get('phone', '') }}">
+          </div>
+          <div class="field"></div>
+          <div class="field">
+            <label class="label" for="pw">비밀번호 <em>*</em></label>
+            <input class="input{{ err('pw') }}" id="pw" name="pw" type="password" maxlength="64"
+                   autocomplete="new-password" placeholder="8자 이상 입력해 주세요">
+          </div>
+          <div class="field">
+            <label class="label" for="pw2">비밀번호 확인 <em>*</em></label>
+            <input class="input{{ err('pw_confirm') }}" id="pw2" name="pw_confirm" type="password" maxlength="64"
+                   autocomplete="new-password" placeholder="비밀번호를 한 번 더 입력">
+          </div>
+        </div>
+
+        <p class="label purpose-title">이음방에서 무엇을 하고 싶나요?</p>
+        {% set picked = f.get('purpose', 'find') %}
+        <div class="purpose">
+          {% for value, title, desc in [('find', '방을 구해요', '자취방과 살림을 찾아요'),
+                                        ('offer', '방을 내놓아요', '살던 방을 소개해요'),
+                                        ('both', '둘 다 해요', '필요할 때 바꿀 수 있어요')] %}
+          <label class="opt"><input type="radio" name="purpose" value="{{ value }}" {% if picked == value %}checked{% endif %}><span><b>{{ title }}</b><small>{{ desc }}</small></span></label>
+          {% endfor %}
+        </div>
+
+        <div class="foot">
+          <label class="agree"><input type="checkbox" id="agree" name="agree" value="on" {% if not f or f.get('agree') %}checked{% endif %}><i></i><span>[필수] 이용약관 및 개인정보 수집·이용에 동의해요.</span></label>
+          <button class="btn-join" type="submit">가입하기</button>
+        </div>
+        <p class="form-error" id="form-error" role="alert">{{ error if (error and error_field != 'email') else '' }}</p>
+      </form>
+    </section>
+  </div><!-- /stage -->
+  </div>
+
+  <script>
+    (function () {
+      var body = document.body;
+      var CSRF = {{ csrf_token|tojson }};
+      var URLS = { send: {{ url_for('send_email_code')|tojson }}, verify: {{ url_for('verify_email_code')|tojson }} };
+      var EWHA = /^[a-z0-9._%+-]{1,64}@ewha\.ac\.kr$/i;
+      var $ = function (id) { return document.getElementById(id); };
+      var emailEl = $('email'), codeEl = $('code'), timerEl = $('timer'), sendMsg = $('send-msg');
+      var sentEmail = '';      // 인증번호를 보낸 이메일
+      var remain = 0, tick = null;
+
+      // ---------- 화면 단계 바꾸기 + 위쪽 단계 표시 ----------
+      function go(view) {
+        body.setAttribute('data-view', view);
+        var step = view === 'account' ? '2' : '1';
+        document.querySelectorAll('.step[data-step]').forEach(function (s) {
+          s.classList.toggle('is-active', s.getAttribute('data-step') === step);
+        });
+        document.querySelector('.stepper .bar').classList.toggle('bar-off', step === '1');
+      }
+      go(body.getAttribute('data-view'));
+
+      function say(text, isError) {
+        sendMsg.textContent = text || '';
+        sendMsg.classList.toggle('is-error', !!isError);
+        $('email-box').classList.toggle('err', !!isError);
+      }
+
+      function post(url, data) {
+        var fd = new FormData();
+        fd.append('csrf_token', CSRF);
+        Object.keys(data).forEach(function (k) { fd.append(k, data[k]); });
+        return fetch(url, { method: 'POST', body: fd, credentials: 'same-origin' })
+          .then(function (r) { return r.json(); })
+          .catch(function () { return { ok: false, error: '서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.' }; });
+      }
+
+      // ---------- 타이머 (3분) ----------
+      function fmt(s) { return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
+      function startTimer(seconds) {
+        remain = seconds; timerEl.hidden = false; timerEl.textContent = fmt(remain);
+        clearInterval(tick);
+        tick = setInterval(function () {
+          if (remain > 0) remain -= 1;
+          timerEl.textContent = fmt(remain);
+          if (remain === 0) clearInterval(tick);
+        }, 1000);
+      }
+
+      // ---------- 인증번호 받기 / 재전송 ----------
+      function sendCode() {
+        var resend = body.getAttribute('data-view') === 'email-error';
+        var email = (resend ? sentEmail : emailEl.value).trim().toLowerCase();
+        if (!EWHA.test(email)) { go('email'); say('이화여대 학교 이메일(@ewha.ac.kr)로만 가입할 수 있어요.', true); emailEl.focus(); return; }
+        var btn = $('send-code'); btn.disabled = true;
+        say('인증번호를 보내는 중이에요…', false);
+        post(URLS.send, { email: email }).then(function (r) {
+          btn.disabled = false;
+          go('email');
+          if (!r.ok) { say(r.error, r.kind !== 'wait'); return; }
+          sentEmail = r.email; emailEl.value = r.email;
+          document.querySelectorAll('.sent-to').forEach(function (el) { el.textContent = r.email; });
+          say(r.dev_mode
+            ? '개발 모드: 메일 대신 서버 터미널에 인증번호를 출력했어요.'
+            : '인증번호를 보냈어요. 메일함(스팸함 포함)을 확인해 주세요.', false);
+          btn.textContent = '다시 받기';
+          codeEl.value = ''; codeEl.focus();
+          startTimer(r.expires_in);
+        });
+      }
+      $('send-code').addEventListener('click', sendCode);
+      emailEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); sendCode(); } });
+      $('resend').addEventListener('click', function (e) { e.preventDefault(); sendCode(); });
+
+      // ---------- 인증하기 ----------
+      function codeFail(msg) { $('code-error').textContent = msg; go('email-error'); codeEl.focus(); }
+      function verify() {
+        if (!sentEmail) { say('먼저 학교 이메일로 인증번호를 받아 주세요.', true); return; }
+        if (remain === 0) return codeFail('인증 시간이 지났어요. 인증번호를 다시 받아 주세요.');
+        var code = codeEl.value.trim();
+        if (!/^\d{6}$/.test(code)) return codeFail('6자리 숫자를 입력해 주세요.');
+        post(URLS.verify, { email: sentEmail, code: code }).then(function (r) {
+          if (!r.ok) {
+            if (r.kind === 'expired' || r.kind === 'missing') { remain = 0; clearInterval(tick); }
+            return codeFail(r.error);
+          }
+          clearInterval(tick);
+          document.querySelectorAll('.verified-email').forEach(function (el) { el.textContent = r.email; });
+          $('account-email-input').value = r.email;
+          go('verified');
+        });
+      }
+      $('verify').addEventListener('click', verify);
+      codeEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); verify(); } });
+
+      $('to-account').addEventListener('click', function () { go('account'); $('uid').focus(); });
+
+      // ---------- 2단계: 서버로 보내기 전에 한 번 더 확인 (규칙은 서버 parse_signup과 같음) ----------
+      var form = $('account-form'), formErr = $('form-error');
+      function fail(msg, id) {
+        formErr.textContent = msg;
+        form.querySelectorAll('.input').forEach(function (i) { i.classList.remove('err'); });
+        if (id) { var el = $(id); el.classList.add('err'); el.focus(); }
+        return false;
+      }
+      form.addEventListener('input', function (e) { formErr.textContent = ''; e.target.classList.remove('err'); });
+      form.addEventListener('submit', function (e) {
+        var v = function (id) { return $(id).value.trim(); };
+        var pw = $('pw').value, pw2 = $('pw2').value;
+        var ok =
+          (/^[a-z0-9_]{4,20}$/.test(v('uid').toLowerCase()) || fail('아이디는 영어 소문자, 숫자, 밑줄(_)로 4~20자여야 해요.', 'uid')) &&
+          (v('nick').length >= 2 || fail('닉네임은 2~12자로 입력해 주세요.', 'nick')) &&
+          (!v('tel') || /^01[0-9]-?\d{3,4}-?\d{4}$/.test(v('tel')) || fail('전화번호 형식을 확인해 주세요. 예) 010-1234-5678', 'tel')) &&
+          (pw.length >= 8 || fail('비밀번호는 8~64자로 입력해 주세요.', 'pw')) &&
+          (pw === pw2 || fail('비밀번호 확인이 일치하지 않아요.', 'pw2')) &&
+          ($('agree').checked || fail('이용약관 및 개인정보 수집·이용에 동의해 주세요.', null));
+        if (!ok) e.preventDefault();
+      });
+    })();
+  </script>
+  <script>
+    // 창 전체를 배경으로 채우고, 1370x1065 디자인 영역은 비율 유지로 맞춰 가운데 정렬 (스크롤 없음)
+    (function () {
+      var W = 1370, H = 1065, MAX = 1.5;
+      function fit() {
+        var fr = document.querySelector('.frame');
+        if (!fr || getComputedStyle(fr).display === 'none') return;
+        var s = Math.min(innerHeight / H, innerWidth / W, MAX);
+        fr.style.width = innerWidth / s + 'px';
+        fr.style.height = innerHeight / s + 'px';
+        fr.style.transform = 'scale(' + s + ')';
+        fr.querySelector('.stage').style.top = Math.max(0, (innerHeight / s - H) / 2) + 'px';
+      }
+      addEventListener('resize', fit);
+      new MutationObserver(fit).observe(document.body, { attributes: true });
+      fit();
+    })();
+  </script>
+</body>
+</html>
