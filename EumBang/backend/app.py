@@ -7,8 +7,10 @@ from flask import Flask
 
 from database import RoomDBhandler
 from routes.auth import register_auth_routes
+from routes.handover import create_handover_blueprint
 from routes.reviews import create_review_blueprint
 from routes.rooms import create_room_blueprint
+from services.handover_service import HandoverService
 from services.review_service import ReviewService
 from services.room_service import RoomService
 from services.user_service import UserService
@@ -29,7 +31,13 @@ def _firebase_review_service():
     return ReviewService(RoomDBhandler().db)
 
 
-def create_app(service_factory=None, user_service_factory=None, review_service_factory=None):
+def _firebase_handover_service():
+    """A 담당자: 물려주기도 같은 Firebase 연결을 사용한다."""
+    return HandoverService(RoomDBhandler().db)
+
+
+def create_app(service_factory=None, user_service_factory=None, review_service_factory=None,
+               handover_service_factory=None):
     """Build the room backend, allowing tests to inject an in-memory service."""
     app = Flask(
         __name__,
@@ -46,6 +54,8 @@ def create_app(service_factory=None, user_service_factory=None, review_service_f
     register_auth_routes(app, user_service_factory or _firebase_user_service)
     app.register_blueprint(create_review_blueprint(review_service_factory or _firebase_review_service,
                                                    room_factory))
+    app.register_blueprint(create_handover_blueprint(handover_service_factory or _firebase_handover_service,
+                                                     room_factory))
 
     return app
 

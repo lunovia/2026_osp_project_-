@@ -12,7 +12,10 @@
 <p>시설: {{ room.facilities|join(', ') }}</p>
 <h2>전 세입자 한마디</h2><p>{{ room.tenant_comment }}</p>
 <p>정문까지 예상 도보 시간: {{ room.walk_minutes if room.walk_minutes is not none else '미입력' }}분</p>
-{# A 담당자: room.room_id 기준으로 후기 연동. (물려주기는 다음 단계) #}
+{# A 담당자: room.room_id 기준으로 물려주기·후기 연동. #}
+<h2>이 방에서 물려주는 물건</h2>
+<p><a href="{{ url_for('handover.handover_list', room_id=room.room_id) }}">물려주기 물건 보기</a>
+{% if room.owner_id == session.get('id') %} | <a href="{{ url_for('handover.register_handover', room_id=room.room_id) }}">물건 등록</a>{% endif %}</p>
 <h2>거주 후기</h2>
 <p><a href="{{ url_for('reviews.review_list', room_id=room.room_id) }}">이 방 후기 보기</a>
 {% if room.owner_id != session.get('id') %} | <a href="{{ url_for('reviews.register_review', room_id=room.room_id) }}">후기 쓰기</a>{% endif %}</p>

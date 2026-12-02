@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block title %}물려줄 물건 등록{% endblock %}
+{% block content %}
+{# A 담당자의 백엔드 연동 확인용 기본 폼. 최종 UI는 프론트엔드 팀이 교체. #}
+<h1>물려줄 물건 등록</h1>
+<p>이사 가면서 다음 이화인에게 물려줄 살림을 등록해요.</p>
+{% if error %}<p role="alert" style="color:#c0392b; font-weight:bold">저장할 수 없어요: {{ error }}</p>{% endif %}
+{% set f = form|default({}) %}
+{% if not rooms %}
+  <p>내가 내놓은 방이 있어야 물건을 등록할 수 있어요. <a href="{{ url_for('rooms.register_room') }}">방 내놓기</a></p>
+{% else %}
+<form action="{{ url_for('handover.register_handover') }}" method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <p><label>물건이 있는 방
+    <select name="room_id" required>
+      {% for room in rooms %}<option value="{{ room.room_id }}" {% if room.room_id == selected_room %}selected{% endif %}>{{ room.title }} · {{ room.address }}</option>{% endfor %}
+    </select></label></p>
+  <p><label>물건 이름 <input name="item" required maxlength="40" placeholder="예: 1인용 책상" value="{{ f.get('item','') }}"></label></p>
+  <fieldset><legend>물건 상태</legend>
+    {% for key, label in conditions.items() %}
+    <label><input type="radio" name="condition" value="{{ key }}" required {% if f.get('condition') == key %}checked{% endif %}> {{ label }}</label>
+    {% endfor %}
+  </fieldset>
+  <p><label>가격 (원, 0이면 무료 나눔) <input type="number" name="price" min="0" max="1000000" step="1" value="{{ f.get('price','0') }}"></label></p>
+  <p><label>전달 가능 기한 (선택) <input type="date" name="available_until" value="{{ f.get('available_until','') }}"></label></p>
+  <p><label>설명 (선택)<br><textarea name="description" maxlength="500" rows="4" cols="50">{{ f.get('description','') }}</textarea></label></p>
+  <p><label>사진 (선택, 최대 {{ max_images }}장) <input type="file" name="pictures" accept="image/*" multiple></label></p>
+  <p><button type="submit">물건 등록</button> <a href="{{ url_for('handover.handover_list') }}">취소</a></p>
+</form>
+{% endif %}
+{% endblock %}
