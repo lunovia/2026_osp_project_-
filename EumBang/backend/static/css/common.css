@@ -85,3 +85,6 @@ button { cursor: pointer; }
 .ieum-basic button { padding: 8px 18px; border-radius: 10px; border: 1px solid var(--g); background: var(--g); color: #fff; font-weight: 700; }
 .ieum-basic a { color: var(--g); text-decoration: underline; }
 .ieum-basic article { background: var(--card); border: 1px solid var(--ln); border-radius: 12px; padding: 14px 18px; }
+
+/* 디자인 화면 중 내용이 길어 스크롤해야 하는 화면(후기 등): 메뉴 아래를 스크롤 영역으로 */
+.ieum-scroll { position: fixed; left: 0; right: 0; top: 61px; bottom: 0; overflow: auto; background: var(--bg); }

@@ -1,0 +1,33 @@
+{# 후기 화면에서 같이 쓰는 조각들 #}
+{% macro stars(n) %}{{ '★' * (n or 0) }}<i>{{ '★' * (5 - (n or 0)) }}</i>{% endmacro %}
+
+{% macro photo_url(name) %}{{ url_for('static', filename='room_uploads/' ~ name) }}{% endmacro %}
+
+{# 후기 사진이 없으면 방 사진을 대신 보여 준다. #}
+{% macro thumb_url(review, room) -%}
+{%- if review.images %}{{ photo_url(review.images[0]) }}
+{%- elif room and room.images %}{{ photo_url(room.images[0]) }}{% endif -%}
+{%- endmacro %}
+
+{% macro room_meta(room) -%}
+{%- if room %}{{ room.title }} · {{ room.address }} · 월세 {{ room.monthly_rent // 10000 }} / 보증금 {{ room.deposit // 10000 }}
+{%- else %}삭제된 방{% endif -%}
+{%- endmacro %}
+
+{# 카드·상세 위쪽의 '입주 후기 / 물려주기 후기' 태그 #}
+{% macro kind_tag(review) %}<span class="tg{{ ' pe' if review.kind == 'handover' }}">{{ review.kind_label }}</span>{% endmacro %}
+
+{% macro price_text(handover) -%}
+{{ '무료 나눔' if handover.price == 0 else '{:,}원'.format(handover.price) }}
+{%- endmacro %}
+
+{# 물려주기 후기 카드의 설명 줄: 물건 · 동네 #}
+{% macro handover_meta(handover, room) -%}
+{%- if handover %}{{ handover.item }}{% if room %} · {{ room.address }}{% endif %} · {{ price_text(handover) }}
+{%- else %}삭제된 물건{% endif -%}
+{%- endmacro %}
+
+{% macro handover_thumb(review, handover) -%}
+{%- if review.images %}{{ photo_url(review.images[0]) }}
+{%- elif handover and handover.images %}{{ photo_url(handover.images[0]) }}{% endif -%}
+{%- endmacro %}
