@@ -62,7 +62,7 @@ class RoomUIIntegrationTests(unittest.TestCase):
         detail_url = response.location
         detail = self.client.get(detail_url)
         self.assertEqual(detail.status_code, 200)
-        self.assertIn('학생님', detail.text)
+        self.assertIn('<b>학생</b> 님', detail.text)   # 공통 메뉴 바(base.html)의 닉네임 표시
         self.assertIn('월세 50만 원', detail.text)
         photo = re.search(r'data-gallery-main src="([^"]+)"', detail.text).group(1)
         with self.client.get(photo) as response:
@@ -73,8 +73,11 @@ class RoomUIIntegrationTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
         for path in ('/rooms/', detail_url):
             text = self.client.get(path).text
+            # 디자인 원본의 가짜 로그인·메뉴 스크립트(frontend/ieumbang/auth.js, common.js)는 쓰지 않는다.
+            # 공통 메뉴 바(base.html)의 /static/js/common.js 는 가짜 로그인이 빠진 Flask용이라 괜찮다.
             self.assertNotIn('auth.js', text)
-            self.assertNotIn('common.js', text)
+            self.assertNotIn('ieumbang/common.js', text)
+            self.assertIn('class="ieum-hd"', text)
         self.assertIn('/reviews/?room_id=', detail.text)
         self.assertIn('/handover/?room_id=', detail.text)
 

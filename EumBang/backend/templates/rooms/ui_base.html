@@ -1,32 +1,23 @@
-<!doctype html>
-<html lang="ko">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}이음방{% endblock %} · 이음방</title>
-  <link rel="stylesheet" href="{{ url_for('rooms.design_asset', filename='ieumbang/common.css') }}">
-  <link rel="stylesheet" href="{{ url_for('rooms.design_asset', filename='files/style.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='rooms.css') }}">
-  <script src="{{ url_for('static', filename='rooms.js') }}" defer></script>
-</head>
-<body class="room-shell">
-<a class="skip-link" href="#content">본문으로 이동</a>
-<header class="room-header">
-  <a class="room-logo" href="{{ url_for('rooms.room_list') }}">이음방</a>
-  <nav aria-label="주 메뉴">
-    <a href="{{ url_for('rooms.room_list') }}" {% if request.endpoint == 'rooms.room_list' %}aria-current="page"{% endif %}>방 찾기</a>
-    <a href="{{ url_for('rooms.register_room') }}" {% if request.endpoint == 'rooms.register_room' %}aria-current="page"{% endif %}>방 내놓기</a>
-    {# Keep the room blueprint usable on its own; A registers these endpoints in the app. #}
-    {% if 'reviews.review_list' in room_endpoints %}<a href="{{ url_for('reviews.review_list') }}">후기</a>{% endif %}
-    {% if 'handover.handover_list' in room_endpoints %}<a href="{{ url_for('handover.handover_list') }}">물려주기</a>{% endif %}
-  </nav>
-  <div class="room-user">
-    {% if session.get('id') %}<span>{{ session.get('nickname', session['id']) }}님</span>
-    {% if 'logout' in room_endpoints %}<a class="btn" href="{{ url_for('logout') }}">로그아웃</a>{% endif %}
-    {% else %}<a class="btn" href="{{ url_for('login') }}">로그인</a>{% endif %}
-  </div>
-</header>
-<main id="content" class="wrap room-wrap">{% block content %}{% endblock %}</main>
-<footer class="room-footer">이화인이 살던 방, 다음 이화인에게.</footer>
-</body>
-</html>
+{#
+  방 화면(B 담당) 공통 틀.
+  예전에는 이 파일이 따로 메뉴 바(room-header)를 그렸는데, 다른 화면과 메뉴 모양을 맞추려고
+  공통 틀(base.html)을 이어받도록 바꿨다. 방 화면들(list/detail/register/error)은 그대로
+  {% extends 'rooms/ui_base.html' %} + {% block content %} 를 쓰면 된다.
+  - 메뉴 바·로그인 표시: base.html (지금 화면 메뉴 강조는 주소를 보고 자동)
+  - 방 화면 스타일: files/style.css + static/rooms.css (그대로)
+  - 내용이 길어 스크롤해야 하므로 메뉴 아래를 .ieum-scroll 영역으로 둔다.
+#}
+{% extends 'base.html' %}
+{% block css %}
+<link rel="stylesheet" href="{{ url_for('rooms.design_asset', filename='files/style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='rooms.css') }}">
+{% endblock %}
+{% block body_attrs %}class="room-shell"{% endblock %}
+{% block page %}
+<div class="ieum-scroll">
+  <a class="skip-link" href="#content">본문으로 이동</a>
+  <main id="content" class="wrap room-wrap">{% block content %}{% endblock %}</main>
+  <footer class="room-footer">이화인이 살던 방, 다음 이화인에게.</footer>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='rooms.js') }}" defer></script>{% endblock %}
