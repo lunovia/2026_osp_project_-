@@ -22,6 +22,20 @@ class SignupServiceTests(unittest.TestCase):
         self.db = FakeFirebase()
         self.service = UserService(self.db)
 
+    def test_set_password_with_pyrebase_paths(self):
+        from tests.test_handover_backend import PyrebaseLikeFirebase
+        db = PyrebaseLikeFirebase()
+        users = UserService(db)
+        users.create_user({'id': 'ewha_in', 'pw': 'password123', 'nickname': '이화인',
+                           'email': 'ewha_in@ewha.ac.kr', 'purpose': 'find'})
+        users.set_password('ewha_in', 'newpass123')
+        self.assertEqual(set(db.store), {'users'})
+        self.assertIsNotNone(users.authenticate('ewha_in', 'newpass123'))
+        self.assertEqual(users.find_by_email('ewha_in@ewha.ac.kr')['id'], 'ewha_in')
+        self.assertIsNone(users.find_by_email('x@ewha.ac.kr'))
+        with self.assertRaises(ValidationError):
+            users.set_password('ewha_in', 'short')
+
     def test_ewha_email_only(self):
         self.assertTrue(is_ewha_email('student@ewha.ac.kr'))
         for email in ('student@gmail.com', 'student@ewha.ac.kr.evil.com', 'student@mail.ewha.ac.kr',
@@ -81,7 +95,8 @@ class SignupRouteTests(unittest.TestCase):
                          review_service_factory=lambda: ReviewService(self.db),
                          handover_service_factory=lambda: HandoverService(self.db),
                          verification_service_factory=lambda: EmailVerificationService(self.db),
-                         email_sender=lambda email, code: False)
+                         email_sender=lambda email, code: False,
+                         text_sender=lambda email, subject, body: False)
         app.config['TESTING'] = True
         self.client = app.test_client()
         # 인증번호 단계는 EmailVerificationRouteTests에서 따로 검사하고, 여기서는 인증을 마친 상태로 시작한다.
@@ -280,7 +295,7 @@ class EmailVerificationRouteTests(unittest.TestCase):
         app = create_app(service_factory=lambda: RoomService(self.db),
                          user_service_factory=lambda: UserService(self.db),
                          verification_service_factory=lambda: EmailVerificationService(self.db),
-                         email_sender=sender)
+                         email_sender=sender, text_sender=lambda email, subject, body: False)
         app.config['TESTING'] = True
         self.client = app.test_client()
         page = self.client.get('/signup')
@@ -347,6 +362,84 @@ class EmailVerificationRouteTests(unittest.TestCase):
         self.assertEqual(self.send().status_code, 503)
         self.fail_mail = False
         self.assertEqual(self.send().status_code, 200)
+
+
+@unittest.skipIf(create_app is None, 'Flask/Pillow not installed')
+class AccountRecoveryTests(unittest.TestCase):
+    """아이디 찾기 · 비밀번호 재설정"""
+
+    def setUp(self):
+        self.db = FakeFirebase()
+        self.mails = []
+
+        def text_sender(email, subject, body):
+            self.mails.append((email, subject, body))
+            return True
+
+        app = create_app(service_factory=lambda: RoomService(self.db),
+                         user_service_factory=lambda: UserService(self.db),
+                         verification_service_factory=lambda: EmailVerificationService(self.db),
+                         email_sender=lambda email, code: False, text_sender=text_sender)
+        app.config['TESTING'] = True
+        self.client = app.test_client()
+        UserService(self.db).create_user({'id': 'ewha_in', 'pw': 'password123', 'nickname': '이화인',
+                                          'email': 'ewha_in@ewha.ac.kr', 'purpose': 'find'})
+        page = self.client.get('/find-id')
+        self.csrf = re.search(rb'name="csrf_token" value="([^"]+)"', page.data).group(1).decode()
+
+    def post(self, path, **data):
+        return self.client.post(path, data=dict(data, csrf_token=self.csrf))
+
+    def test_login_page_links(self):
+        page = self.client.get('/login').data.decode()
+        self.assertIn('href="/find-id"', page)
+        self.assertIn('/reset-password?restart=1', page)
+
+    def test_find_id_sends_mail_only_to_member(self):
+        response = self.post('/find-id', email='EWHA_IN@ewha.ac.kr')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.mails[-1][0], 'ewha_in@ewha.ac.kr')
+        self.assertIn('[ewha_in]', self.mails[-1][2])
+        self.assertNotIn('ewha_in]', response.data.decode())            # 아이디는 화면이 아니라 메일로만
+        unknown = self.post('/find-id', email='nobody@ewha.ac.kr')
+        self.assertEqual(unknown.status_code, 200)                      # 가입 여부를 드러내지 않음
+        self.assertIn('가입한 계정이 있다면', unknown.data.decode())
+        self.assertEqual(len(self.mails), 1)
+        self.assertEqual(self.post('/find-id', email='a@gmail.com').status_code, 400)
+
+    def code_from_mail(self):
+        return re.search(r'\[(\d{6})\]', self.mails[-1][2]).group(1)
+
+    def test_reset_password_full_flow(self):
+        response = self.post('/reset-password', step='request', id='ewha_in', email='ewha_in@ewha.ac.kr')
+        self.assertIn('인증번호 입력', response.data.decode())
+        code = self.code_from_mail()
+        wrong = '000000' if code != '000000' else '111111'
+        self.assertEqual(self.post('/reset-password', step='code', code=wrong).status_code, 400)
+        # 인증 전에는 새 비밀번호를 저장할 수 없다.
+        self.assertEqual(self.post('/reset-password', step='new', pw='newpass123', pw_confirm='newpass123').status_code, 400)
+        response = self.post('/reset-password', step='code', code=code)
+        self.assertIn('새 비밀번호', response.data.decode())
+        self.assertEqual(self.post('/reset-password', step='new', pw='newpass123', pw_confirm='other123').status_code, 400)
+        response = self.post('/reset-password', step='new', pw='newpass123', pw_confirm='newpass123')
+        self.assertIn('비밀번호를 바꿨어요', response.data.decode())
+        users = UserService(self.db)
+        self.assertIsNone(users.authenticate('ewha_in', 'password123'))
+        self.assertIsNotNone(users.authenticate('ewha_in', 'newpass123'))
+        self.assertEqual(self.post('/reset-password', step='new', pw='again1234', pw_confirm='again1234').status_code, 400)
+
+    def test_reset_with_wrong_email_sends_nothing(self):
+        response = self.post('/reset-password', step='request', id='ewha_in', email='other@ewha.ac.kr')
+        self.assertIn('인증번호 입력', response.data.decode())     # 같은 화면 (맞는지 드러내지 않음)
+        self.assertEqual(self.mails, [])
+        response = self.post('/reset-password', step='code', code='123456')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('올바르지 않아요', response.data.decode())
+
+    def test_reset_codes_are_separate_from_signup_codes(self):
+        self.post('/reset-password', step='request', id='ewha_in', email='ewha_in@ewha.ac.kr')
+        self.assertIn('password_codes', self.db.store)
+        self.assertNotIn('email_codes', self.db.store)
 
 
 if __name__ == '__main__':

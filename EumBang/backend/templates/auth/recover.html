@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>이음방 {{ '아이디 찾기' if mode.startswith('find') else '비밀번호 재설정' }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/auth/login.css') }}">
+  <style>
+    /* 로그인 디자인(login.css) 카드를 그대로 쓰고, 이 화면에 필요한 것만 덧붙인다. */
+    .card { height: auto; min-height: 560px; padding-bottom: 48px; }
+    .card-sub { height: auto; line-height: 1.45; font-size: 19px; }
+    .card-sub b { color: var(--green-dark); }
+    .note { margin-top: 18px; padding: 14px 18px; border-radius: 14px; background: #eef5f1; color: var(--green); font-size: 16px; font-weight: 700; }
+    .err { margin-top: 22px; padding: 14px 18px; border-radius: 14px; background: #fff0ee; border: 1.5px solid #f2b5ae; color: var(--red); font-size: 16px; font-weight: 700; }
+    .timer { float: right; font-size: 16px; font-weight: 700; color: var(--red); }
+    .sub-link { margin-top: 22px; text-align: center; font-size: 17px; color: var(--gray); }
+    .sub-link a { color: var(--green); font-weight: 700; }
+  </style>
+</head>
+{#
+  아이디 찾기 · 비밀번호 재설정 화면 (routes/account_recovery.py)
+  로그인 디자인의 왼쪽 소개 + 오른쪽 흰 카드 틀을 그대로 쓰고, 카드 안 내용만 mode에 따라 바꾼다.
+  mode: find | find_sent | reset_request | reset_code | reset_new | reset_done
+#}
+<body data-state="default">
+  <div class="frame">
+  <div class="stage">
+    <header class="brand">
+      <a href="{{ url_for('login') }}" style="display:flex;align-items:center;gap:inherit">
+        <span class="brand-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>
+        </span>
+        <span class="brand-name">이음방</span>
+      </a>
+      <span class="brand-school">이화여자대학교</span>
+    </header>
+
+    <section class="hero">
+      <span class="badge">이화인을 위한 자취방 릴레이</span>
+      <h1>살아본 사람이<br>알려주는 우리 동네.</h1>
+      <p class="hero-desc">가입할 때 쓴 학교 이메일로<br>계정 정보를 안전하게 찾아 드려요.</p>
+    </section>
+
+    <section class="card">
+    {% if mode == 'find' %}
+      <p class="eyebrow">계정 찾기</p>
+      <h2>아이디 찾기</h2>
+      <p class="card-sub">가입할 때 쓴 학교 이메일로 아이디를 보내 드려요.</p>
+      {% if error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
+      <form method="post" action="{{ url_for('find_id') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label class="label" for="email">학교 이메일</label>
+        <input class="input" id="email" name="email" type="email" required maxlength="80" autocomplete="email"
+               placeholder="예: 12345678@ewha.ac.kr" value="{{ email|default('') }}">
+        <button class="btn" type="submit">아이디 받기</button>
+      </form>
+      <p class="sub-link">비밀번호를 잊으셨나요? <a href="{{ url_for('reset_password', restart=1) }}">비밀번호 재설정</a></p>
+
+    {% elif mode == 'find_sent' %}
+      <p class="eyebrow">계정 찾기</p>
+      <h2>메일을 확인해 주세요</h2>
+      <p class="card-sub"><b>{{ email }}</b> 로 가입한 계정이 있다면, 그 메일로 아이디를 보냈어요. 스팸함도 확인해 주세요.</p>
+      {% if note %}<p class="note">{{ note }}</p>{% endif %}
+      <a class="btn" href="{{ url_for('login') }}" style="display:grid;place-items:center">로그인하러 가기</a>
+      <p class="sub-link"><a href="{{ url_for('find_id') }}">다른 이메일로 찾기</a></p>
+
+    {% elif mode == 'reset_request' %}
+      <p class="eyebrow">계정 찾기</p>
+      <h2>비밀번호 재설정</h2>
+      <p class="card-sub">아이디와 학교 이메일을 입력하면 인증번호를 보내 드려요.</p>
+      {% if error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
+      <form method="post" action="{{ url_for('reset_password') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="step" value="request">
+        <label class="label" for="uid">아이디</label>
+        <input class="input" id="uid" name="id" required maxlength="20" autocomplete="username"
+               placeholder="아이디를 입력해 주세요" value="{{ user_id|default('') }}">
+        <label class="label label-2" for="email">학교 이메일</label>
+        <input class="input" id="email" name="email" type="email" required maxlength="80" autocomplete="email"
+               placeholder="예: 12345678@ewha.ac.kr" value="{{ email|default('') }}">
+        <button class="btn" type="submit">인증번호 받기</button>
+      </form>
+      <p class="sub-link">아이디가 기억나지 않나요? <a href="{{ url_for('find_id') }}">아이디 찾기</a></p>
+
+    {% elif mode == 'reset_code' %}
+      <p class="eyebrow">비밀번호 재설정</p>
+      <h2>인증번호 입력</h2>
+      <p class="card-sub">입력한 정보가 맞다면 <b>{{ email }}</b> 로 6자리 인증번호를 보냈어요.</p>
+      {% if note %}<p class="note">{{ note }}</p>{% endif %}
+      {% if error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
+      <form method="post" action="{{ url_for('reset_password') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="step" value="code">
+        <label class="label" for="code">인증번호 {% if not error %}<span class="timer" id="timer" data-ttl="{{ code_ttl }}"></span>{% endif %}</label>
+        <input class="input" id="code" name="code" required inputmode="numeric" maxlength="6" pattern="\d{6}"
+               autocomplete="one-time-code" placeholder="6자리 숫자" autofocus>
+        <button class="btn" type="submit">확인</button>
+      </form>
+      <p class="sub-link">메일이 오지 않았나요? <a href="{{ url_for('reset_password', restart=1) }}">처음부터 다시 하기</a></p>
+
+    {% elif mode == 'reset_new' %}
+      <p class="eyebrow">비밀번호 재설정</p>
+      <h2>새 비밀번호</h2>
+      <p class="card-sub">앞으로 로그인할 때 쓸 비밀번호를 정해 주세요.</p>
+      {% if error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
+      <form method="post" action="{{ url_for('reset_password') }}" id="new-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="step" value="new">
+        <label class="label" for="pw">새 비밀번호</label>
+        <input class="input" id="pw" name="pw" type="password" required minlength="8" maxlength="64"
+               autocomplete="new-password" placeholder="8자 이상 입력해 주세요" autofocus>
+        <label class="label label-2" for="pw2">새 비밀번호 확인</label>
+        <input class="input" id="pw2" name="pw_confirm" type="password" required minlength="8" maxlength="64"
+               autocomplete="new-password" placeholder="한 번 더 입력해 주세요">
+        <button class="btn" type="submit">비밀번호 바꾸기</button>
+      </form>
+
+    {% elif mode == 'reset_done' %}
+      <p class="eyebrow">비밀번호 재설정</p>
+      <h2>비밀번호를 바꿨어요</h2>
+      <p class="card-sub"><b>{{ user_id }}</b> 계정의 비밀번호가 바뀌었어요. 새 비밀번호로 로그인해 주세요.</p>
+      <a class="btn" href="{{ url_for('login') }}" style="display:grid;place-items:center">로그인하러 가기</a>
+    {% endif %}
+
+    {% if mode not in ('find_sent', 'reset_done') %}
+      <p class="signup">계정이 기억났나요? <a href="{{ url_for('login') }}">로그인</a></p>
+    {% endif %}
+    </section>
+  </div>
+  </div>
+
+  <script>
+    // 인증번호 남은 시간 (3분)
+    (function () {
+      var t = document.getElementById('timer');
+      if (!t) return;
+      var left = Number(t.dataset.ttl);
+      function show() {
+        t.textContent = String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
+        if (left > 0) { left -= 1; setTimeout(show, 1000); } else { t.textContent = '시간 초과'; }
+      }
+      show();
+    })();
+    // 새 비밀번호 두 칸이 다르면 보내기 전에 알려 준다.
+    (function () {
+      var f = document.getElementById('new-form');
+      if (!f) return;
+      f.addEventListener('submit', function (e) {
+        var pw2 = document.getElementById('pw2');
+        pw2.setCustomValidity(document.getElementById('pw').value === pw2.value ? '' : '비밀번호 확인이 일치하지 않아요.');
+        if (!f.checkValidity()) { e.preventDefault(); f.reportValidity(); }
+      });
+      document.getElementById('pw2').addEventListener('input', function () { this.setCustomValidity(''); });
+    })();
+  </script>
+  <script>
+    // 창 전체를 배경으로 채우고, 1370x1065 디자인 영역은 비율 유지로 맞춰 가운데 정렬 (로그인 화면과 같음)
+    (function () {
+      var W = 1370, H = 1065, MAX = 1.5;
+      function fit() {
+        var fr = document.querySelector('.frame');
+        var s = Math.min(innerHeight / H, innerWidth / W, MAX);
+        fr.style.width = innerWidth / s + 'px';
+        fr.style.height = innerHeight / s + 'px';
+        fr.style.transform = 'scale(' + s + ')';
+        fr.querySelector('.stage').style.top = Math.max(0, (innerHeight / s - H) / 2) + 'px';
+      }
+      addEventListener('resize', fit);
+      fit();
+    })();
+  </script>
+</body>
+</html>

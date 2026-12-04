@@ -10,7 +10,8 @@ from routes.auth import register_auth_routes
 from routes.handover import create_handover_blueprint
 from routes.reviews import create_review_blueprint
 from routes.rooms import create_room_blueprint
-from services.email_verification import EmailVerificationService, make_sender
+from routes.account_recovery import register_recovery_routes
+from services.email_verification import EmailVerificationService, make_sender, make_text_sender
 from services.handover_service import HandoverService
 from services.review_service import ReviewService
 from services.room_service import RoomService
@@ -43,7 +44,8 @@ def _firebase_verification_service():
 
 
 def create_app(service_factory=None, user_service_factory=None, review_service_factory=None,
-               handover_service_factory=None, verification_service_factory=None, email_sender=None):
+               handover_service_factory=None, verification_service_factory=None, email_sender=None,
+               text_sender=None):
     """Build the room backend, allowing tests to inject an in-memory service."""
     app = Flask(
         __name__,
@@ -66,6 +68,14 @@ def create_app(service_factory=None, user_service_factory=None, review_service_f
     register_auth_routes(app, user_service_factory or _firebase_user_service,
                          verification_service_factory or _firebase_verification_service,
                          email_sender or make_sender(logger=app.logger))
+
+    def reset_codes():
+        # 비밀번호 재설정 인증번호는 회원가입 인증번호와 다른 위치(password_codes)에 둔다.
+        verifier = (verification_service_factory or _firebase_verification_service)()
+        verifier.node = 'password_codes'
+        return verifier
+    register_recovery_routes(app, user_service_factory or _firebase_user_service, reset_codes,
+                             text_sender or make_text_sender(logger=app.logger))
     handover_factory = handover_service_factory or _firebase_handover_service
     app.register_blueprint(create_review_blueprint(review_service_factory or _firebase_review_service,
                                                    room_factory, handover_factory))
