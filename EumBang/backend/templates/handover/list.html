@@ -1,24 +1,73 @@
 {% extends 'base.html' %}
+{% import 'handover/_macros.html' as m %}
 {% block title %}물려주기{% endblock %}
-{% block content %}
-<h1>물려주기</h1>
-{% if room %}
-  <p><a href="{{ url_for('rooms.room_detail', room_id=room.room_id) }}">{{ room.title }}</a>에서 물려주는 물건 · <a href="{{ url_for('handover.handover_list') }}">전체 보기</a></p>
-{% else %}
-  <p>선배가 쓰던 살림을 이어서 받아요. (총 {{ total }}개)</p>
-{% endif %}
-<p>
-  <a href="{{ url_for('handover.handover_list', room_id=room.room_id if room else '') }}" {% if not status %}aria-current="page" style="font-weight:bold"{% endif %}>전체</a>
-  {% for key, label in statuses.items() %} | <a href="{{ url_for('handover.handover_list', status=key, room_id=room.room_id if room else '') }}" {% if status == key %}aria-current="page" style="font-weight:bold"{% endif %}>{{ label }}</a>{% endfor %}
-  · <a href="{{ url_for('handover.register_handover') }}">물건 등록</a>
-</p>
-{% for item in handovers %}
-  <article>
-    <h2><a href="{{ url_for('handover.handover_detail', handover_id=item.handover_id) }}">{{ item.item }}</a> [{{ item.status_label }}]</h2>
-    {% if item.images %}<img width="150" src="{{ url_for('static', filename='room_uploads/' ~ item.images[0]) }}" alt="{{ item.item }} 사진">{% endif %}
-    <p>{{ '무료 나눔' if item.price == 0 else '{:,}원'.format(item.price) }} · {{ item.condition_label }} · {{ item.room_title }}</p>
-    <p>{{ item.owner_id }}{% if item.available_until %} · {{ item.available_until }}까지{% endif %}</p>
-  </article>
-{% else %}<p>{% if status == 'reserved' %}예약된 물건이 없어요. 다른 학생이 '받을게요'를 누르면 여기에 보여요.{% elif status == 'available' %}지금 나눔 중인 물건이 없어요.{% else %}아직 등록된 물건이 없어요.{% endif %}</p>{% endfor %}
-<nav aria-label="페이지">{% for n in range(1, page_count + 1) %}<a {% if n == page %}aria-current="page"{% endif %} href="{{ page_url(n) }}">{{ n }}</a> {% endfor %}</nav>
+{% block css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/handover/handover.css') }}">{% endblock %}
+{#
+  물려주기 목록. 따로 받은 디자인이 없어 후기 화면과 같은 스타일로 만들었다.
+  - 카드 9개(3열 × 3줄)씩 페이지를 나눈다. (?status=available|reserved&page=N)
+  - ?room_id=… 로 들어오면 그 방에서 물려주는 물건만 보여 준다. (방 상세 → '물려주기 물건 보기')
+#}
+{% block page %}
+<div class="ieum-scroll">
+<main class="hv">
+  <div class="top">
+    <div>
+      <h1>물려주기</h1>
+      {% if room %}
+        <p class="sub"><a href="{{ url_for('rooms.room_detail', room_id=room.room_id) }}">{{ room.title }}</a>에서 물려주는 물건이에요.</p>
+      {% else %}
+        <p class="sub">이사 가는 선배가 쓰던 살림을 다음 이화인에게 이어 줘요.</p>
+      {% endif %}
+    </div>
+    <a class="hv-btn" href="{{ url_for('handover.register_handover', room_id=room.room_id if room else None) }}">물건 등록</a>
+  </div>
+
+  <div class="hv-tools">
+    {% set rid = room.room_id if room else None %}
+    <a class="hv-chip{{ ' on' if not status }}" href="{{ url_for('handover.handover_list', room_id=rid) }}">전체</a>
+    {% for key, label in statuses.items() %}
+    <a class="hv-chip{{ ' on' if status == key }}" href="{{ url_for('handover.handover_list', status=key, room_id=rid) }}">{{ label }}</a>
+    {% endfor %}
+    {% if room %}<a class="hv-chip" href="{{ url_for('handover.handover_list', status=status or None) }}">모든 방 보기</a>{% endif %}
+    <span class="count">{{ total }}개</span>
+  </div>
+
+  {% if handovers %}
+  <section class="hgrid">
+    {% for item in handovers %}
+    <a class="hc{{ ' reserved' if item.status == 'reserved' }}" href="{{ url_for('handover.handover_detail', handover_id=item.handover_id) }}">
+      {% if item.images %}
+      <div class="ph" style="background-image:url('{{ m.photo_url(item.images[0]) }}')"><span class="st">{{ m.status_tag(item) }}</span></div>
+      {% else %}
+      <div class="ph none">사진 없음<span class="st">{{ m.status_tag(item) }}</span></div>
+      {% endif %}
+      <div class="bd">
+        <h3>{{ item.item }}</h3>
+        <div class="pr{{ ' free' if item.price == 0 }}">{{ m.price(item) }}</div>
+        <div class="mt">{{ item.condition_label }} · {{ item.room_title }}</div>
+        <div class="ft"><span>{{ item.owner_id }}</span><span>{{ m.until(item) }}</span></div>
+      </div>
+    </a>
+    {% endfor %}
+  </section>
+  {% else %}
+  <div class="hv-empty">
+    <p>{% if status == 'reserved' %}예약된 물건이 없어요. 다른 학생이 '받을게요'를 누르면 여기에 보여요.
+       {% elif status == 'available' %}지금 나눔 중인 물건이 없어요.
+       {% else %}아직 등록된 물건이 없어요.{% endif %}</p>
+    <a class="hv-btn" href="{{ url_for('handover.register_handover') }}">물건 등록하기</a>
+  </div>
+  {% endif %}
+
+  {% if page_count > 1 %}
+  <nav class="hv-pg" aria-label="페이지">
+    <a href="{{ page_url(page - 1 if page > 1 else 1) }}" aria-label="이전 페이지">‹</a>
+    {% for n in range(1, page_count + 1) %}
+      <a href="{{ page_url(n) }}" {% if n == page %}class="on" aria-current="page"{% endif %}>{{ n }}</a>
+    {% endfor %}
+    <a href="{{ page_url(page + 1 if page < page_count else page_count) }}" aria-label="다음 페이지">›</a>
+  </nav>
+  {% endif %}
+</main>
+</div>
 {% endblock %}
