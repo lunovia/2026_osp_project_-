@@ -1,6 +1,10 @@
 {% extends 'rooms/ui_base.html' %}
 {% block title %}오류 안내{% endblock %}
+{# 방·후기·물려주기가 같이 쓰는 오류 화면. 돌아가기 버튼은 지금 보던 메뉴의 목록으로 보낸다. #}
+{% set back = {'reviews': ('reviews.review_list', '후기 목록으로 돌아가기'),
+               'handover': ('handover.handover_list', '물려주기 목록으로 돌아가기')}.get(request.blueprint,
+              ('rooms.room_list', '방 목록으로 돌아가기')) %}
 {% block content %}
 <section class="panel room-empty"><h1>안내</h1><p class="room-alert" role="alert">{{ message }}</p>
-<a class="btn pri" href="{{ url_for('rooms.room_list') }}">방 목록으로 돌아가기</a></section>
+<a class="btn pri" href="{{ url_for(back[0]) }}">{{ back[1] }}</a></section>
 {% endblock %}

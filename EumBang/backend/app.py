@@ -3,7 +3,7 @@
 import os
 from pathlib import Path
 
-from flask import Flask, send_from_directory
+from flask import Flask, render_template, request, send_from_directory
 
 from database import RoomDBhandler
 from routes.auth import register_auth_routes
@@ -74,6 +74,13 @@ def create_app(service_factory=None, user_service_factory=None, review_service_f
         verifier = (verification_service_factory or _firebase_verification_service)()
         verifier.node = 'password_codes'
         return verifier
+    @app.errorhandler(404)
+    def not_found(_error):
+        # 없는 주소로 들어오면 Flask 기본 영어 화면 대신 이음방 화면으로 안내한다.
+        if request.args.get('format') == 'json' or request.path.startswith('/static/'):
+            return {'error': '찾는 페이지가 없어요.'}, 404
+        return render_template('rooms/error.html', message='찾는 페이지가 없어요. 주소를 다시 확인해 주세요.'), 404
+
     register_recovery_routes(app, user_service_factory or _firebase_user_service, reset_codes,
                              text_sender or make_text_sender(logger=app.logger))
     handover_factory = handover_service_factory or _firebase_handover_service

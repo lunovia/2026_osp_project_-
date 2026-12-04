@@ -295,6 +295,12 @@ class ReviewRouteTests(unittest.TestCase):
         self.assertEqual(len(self.client.get('/reviews/?page=2&format=json').json['reviews']), 1)
         self.assertEqual(self.client.get('/reviews/' + '0' * 32).status_code, 404)
         self.assertEqual(self.client.get('/reviews/not-an-id').status_code, 404)
+        # 후기 화면의 오류 안내는 '후기 목록으로' 돌려보낸다.
+        self.assertIn('후기 목록으로 돌아가기', self.client.get('/reviews/' + '0' * 32).data.decode())
+        # 없는 주소는 Flask 기본 영어 화면 대신 이음방 안내 화면
+        missing = self.client.get('/no-such-page')
+        self.assertEqual(missing.status_code, 404)
+        self.assertIn('찾는 페이지가 없어요', missing.data.decode())
 
 
 if __name__ == '__main__':
