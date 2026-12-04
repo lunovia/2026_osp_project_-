@@ -1,19 +1,118 @@
 {% extends 'base.html' %}
+{% import 'reviews/_macros.html' as m %}
 {% block title %}{{ review.title }}{% endblock %}
-{% block content %}
-<a href="{{ url_for('reviews.review_list') }}">후기 목록</a>
-<h1>{{ review.title }}</h1>
-<p>{{ '★' * review.rating }}{{ '☆' * (5 - review.rating) }} {{ review.rating }}.0</p>
-<p>{{ review.reviewer_id }} · 거주 {{ review.period_label }} · {{ review.created_at[:10] }}</p>
-{% if room %}
-  <p>후기를 남긴 방: <a href="{{ url_for('rooms.room_detail', room_id=room.room_id) }}">{{ room.title }}</a>
-  ({{ room.address }} · 월세 {{ room.monthly_rent // 10000 }} / 보증금 {{ room.deposit // 10000 }} 만원)</p>
-{% else %}
-  <p>후기를 남긴 방: 삭제된 방이에요.</p>
-{% endif %}
-<h2>항목별 평가</h2>
-<ul>{% for key, label in rating_items.items() %}<li>{{ label }}: {{ review.ratings[key] if review.ratings[key] is not none else '-' }}점</li>{% endfor %}</ul>
-<h2>좋았던 점</h2><p style="white-space: pre-line">{{ review.pros }}</p>
-{% if review.cons %}<h2>아쉬웠던 점</h2><p style="white-space: pre-line">{{ review.cons }}</p>{% endif %}
-{% for name in review.images %}<img width="220" src="{{ url_for('static', filename='room_uploads/' ~ name) }}" alt="후기 사진 {{ loop.index }}">{% endfor %}
+{% block css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/reviews/review.css') }}">{% endblock %}
+{# 프론트엔드 디자인(ieumbang-Mary'sPart/Reviewdetails.html)을 옮긴 화면. #}
+{% block page %}
+<div class="ieum-scroll">
+<main class="wrap dv">
+  <div class="crumb"><a href="{{ url_for('reviews.review_list') }}">거주 후기</a> › 후기 상세</div>
+  {% if message %}<p class="notice" role="status">{{ message }}</p>{% endif %}
+  <article class="dcard">
+    <div class="l1">{{ m.kind_tag(review) }}<span class="stl">{{ m.stars(review.rating) }}</span><span class="sc">{{ review.rating }}.0</span></div>
+    <h1>{{ review.title }}</h1>
+    <div class="by">{{ review.reviewer_id }}{% if review.period_label %} · 거주 {{ review.period_label }}{% endif %} · {{ review.created_at[:10]|replace('-', '.') }}
+      {% if review.updated_at %}<span class="edited">(수정됨)</span>{% endif %}</div>
+
+    {% if review.kind == 'handover' %}
+      {% if handover %}
+      <a class="room" href="{{ url_for('handover.handover_detail', handover_id=handover.handover_id) }}">
+        <div class="th" {% if handover.images %}style="background-image:url('{{ m.photo_url(handover.images[0]) }}')"{% endif %}></div>
+        <div><small>물려받은 물건</small><b>{{ handover.item }}</b>
+          <span>{{ m.price_text(handover) }} · {{ handover.condition_label }}{% if room %} · {{ room.address }}{% endif %} · 물려준 학생 {{ handover.owner_id }}</span></div>
+        <span class="go">›</span>
+      </a>
+      {% else %}
+      <div class="room"><div><small>물려받은 물건</small><b>삭제된 물건이에요</b></div></div>
+      {% endif %}
+    {% else %}
+    {% if room %}
+    <a class="room" href="{{ url_for('rooms.room_detail', room_id=room.room_id) }}">
+      <div class="th" {% if room.images %}style="background-image:url('{{ m.photo_url(room.images[0]) }}')"{% endif %}></div>
+      <div><small>후기를 남긴 방</small><b>{{ room.title }}</b>
+        <span>{{ room.address }} · 월세 {{ room.monthly_rent // 10000 }} / 보증금 {{ room.deposit // 10000 }}{% if room.walk_minutes %} · 정문 도보 {{ room.walk_minutes }}분{% endif %}</span></div>
+      <span class="go">›</span>
+    </a>
+    {% else %}
+    <div class="room"><div><small>후기를 남긴 방</small><b>삭제된 방이에요</b></div></div>
+    {% endif %}
+
+    {% endif %}
+
+    {% if review.kind == 'room' %}
+    <h4>항목별 평가</h4>
+    <div class="ig">
+      {% for key, label in rating_items.items() %}
+        {% set score = review.ratings[key] %}
+        <div>{{ label }}<br><b>{{ score if score is not none else '-' }}</b><s>{{ m.stars(score) }}</s></div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <h5>좋았던 점</h5>
+    <p class="tx">{{ review.pros }}</p>
+    {% if review.cons %}
+    <h5 class="bad">아쉬웠던 점</h5>
+    <p class="tx">{{ review.cons }}</p>
+    {% endif %}
+
+    {% if review.images %}
+    <h4>사진</h4>
+    <div class="ph3">
+      {% for name in review.images %}
+      <a href="{{ m.photo_url(name) }}" target="_blank" rel="noopener" style="background-image:url('{{ m.photo_url(name) }}')" aria-label="후기 사진 {{ loop.index }} 크게 보기"></a>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="help">
+      {% if is_writer %}
+        <span class="help-mine">👍 도움이 됐어요 {{ review.helpful_count }}</span>
+      {% else %}
+        <button id="hp" type="button" class="{{ 'on' if helped }}" aria-pressed="{{ 'true' if helped else 'false' }}"
+                data-url="{{ url_for('reviews.toggle_helpful', review_id=review.review_id) }}">
+          👍 도움이 됐어요 <span id="hn">{{ review.helpful_count }}</span></button>
+      {% endif %}
+    </div>
+  </article>
+
+  <div class="dact">
+    <a class="btn-line" href="{{ url_for('reviews.review_list') }}">‹ 목록으로</a>
+    {% if is_writer %}
+    <div class="r">
+      <a class="btn-line" href="{{ url_for('reviews.edit_review', review_id=review.review_id) }}">수정</a>
+      <form method="post" action="{{ url_for('reviews.delete_review', review_id=review.review_id) }}"
+            onsubmit="return confirm('이 후기를 삭제할까요? 삭제하면 되돌릴 수 없어요.');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="del">삭제</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+</main>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var hp = document.getElementById('hp');
+  if (!hp) return;
+  var CSRF = {{ csrf_token|tojson }};
+  hp.addEventListener('click', function () {
+    var fd = new FormData(); fd.append('csrf_token', CSRF);
+    hp.disabled = true;
+    fetch(hp.dataset.url, { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (r) {
+        if (!r.ok) { alert(r.error || '잠시 후 다시 시도해 주세요.'); return; }
+        hp.classList.toggle('on', r.on);
+        hp.setAttribute('aria-pressed', r.on ? 'true' : 'false');
+        document.getElementById('hn').textContent = r.count;
+      })
+      .catch(function () { alert('서버에 연결하지 못했어요.'); })
+      .then(function () { hp.disabled = false; });
+  });
+})();
+</script>
 {% endblock %}

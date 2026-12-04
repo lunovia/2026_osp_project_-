@@ -6,6 +6,7 @@
  *  - 백엔드 기본 화면(.ieum-basic)은 메뉴 높이만큼 아래에서 시작하게 맞춘다.
  * 사용법: base.html이 <body data-active="home|find|post|map|review|share" data-dw="1280">를 넣어 준다.
  *   디자인 화면은 {% block page %} 안에 <div class="ieum-page">…</div> 를 쓰면 창 크기에 맞춰 꽉 찬다.
+ *   내용이 길어 스크롤이 필요한 디자인 화면은 <div class="ieum-scroll">…</div> 를 쓴다. (후기 화면)
  *   (지도 페이지처럼 body[data-view] 가 있으면 방 찾기/동네 지도 메뉴는 페이지 이동 없이 화면만 전환)
  */
 (function () {
@@ -41,7 +42,7 @@
 
   /* ---------- 화면 맞춤 (메뉴 아래 영역) ---------- */
   var page = document.querySelector('.ieum-page');
-  var basic = document.querySelector('.ieum-basic');
+  var basic = document.querySelector('.ieum-basic, .ieum-scroll');   // 스크롤 화면: 메뉴 높이만큼 아래에서 시작
   var DW = parseFloat(body.getAttribute('data-dw')) || 1280;
   var MAX = 1.6;
   function fit() {

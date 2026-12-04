@@ -1,37 +1,232 @@
 {% extends 'base.html' %}
-{% block title %}후기 쓰기{% endblock %}
-{% block content %}
-{# A 담당자의 백엔드 연동 확인용 기본 폼. 최종 UI는 프론트엔드 팀이 교체. #}
-<h1>후기 쓰기</h1>
-<p>다음에 이 방을 구할 이화인에게 도움이 될 이야기를 남겨 주세요.</p>
-{% if error %}<p role="alert" style="color:#c0392b; font-weight:bold">저장할 수 없어요: {{ error }}</p>{% endif %}
-{% set f = form|default({}) %}
-{% if not rooms %}
-  <p>후기를 남길 수 있는 방이 아직 없어요. (내가 내놓은 방에는 후기를 쓸 수 없어요.)</p>
-{% else %}
-<form action="{{ url_for('reviews.register_review') }}" method="post" enctype="multipart/form-data">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <p><label>후기를 남길 방
-    <select name="room_id" required>
-      <option value="">방을 선택해 주세요</option>
-      {% for room in rooms %}<option value="{{ room.room_id }}" {% if room.room_id == selected_room %}selected{% endif %}>{{ room.title }} · {{ room.address }}</option>{% endfor %}
-    </select></label></p>
-  <p><label>거주 기간
-    <select name="period" required>
-      <option value="">선택해 주세요</option>
-      {% for key, label in periods.items() %}<option value="{{ key }}" {% if f.get('period') == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
-    </select></label></p>
-  <p><label>제목 <input name="title" required maxlength="60" value="{{ f.get('title','') }}"></label></p>
-  <fieldset><legend>별점 (1~5)</legend>
-    <p><label>전체 별점 <input type="number" name="rating" min="1" max="5" required value="{{ f.get('rating','') }}"></label></p>
-    {% for key, label in rating_items.items() %}
-    <p><label>{{ label }} <input type="number" name="{{ key }}" min="1" max="5" required value="{{ f.get(key,'') }}"></label></p>
-    {% endfor %}
-  </fieldset>
-  <p><label>좋았던 점<br><textarea name="pros" required maxlength="1000" rows="4" cols="50">{{ f.get('pros','') }}</textarea></label></p>
-  <p><label>아쉬웠던 점 (선택)<br><textarea name="cons" maxlength="1000" rows="4" cols="50">{{ f.get('cons','') }}</textarea></label></p>
-  <p><label>사진 (선택, 최대 {{ max_images }}장) <input type="file" name="pictures" accept="image/*" multiple></label></p>
-  <p><button type="submit">후기 등록</button> <a href="{{ url_for('reviews.review_list') }}">취소</a></p>
-</form>
-{% endif %}
+{% import 'reviews/_macros.html' as m %}
+{% set editing = review is not none %}
+{% set hitem = handover if handover is not none else (edit_handover if edit_handover is defined else none) %}
+{% set hmode = handover is not none or (editing and review.kind == 'handover') %}
+{% set page_title = ('후기 수정' if editing else ('물려주기 후기 쓰기' if hmode else '후기 쓰기')) %}
+{% block title %}{{ page_title }}{% endblock %}
+{% block css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/reviews/review.css') }}">{% endblock %}
+{#
+  프론트엔드 디자인(ieumbang-Mary'sPart/ReviewWritingpg.html)을 옮긴 화면. 쓰기·수정에 같이 쓴다.
+  ?handover_id=… 로 들어오면 '물려주기 후기' 모드: 방 고르기·거주 기간·항목별 별점 대신 받은 물건을 보여 준다.
+  디자인과 다른 점
+  - '방 위치' 글자 입력 → 실제 등록된 방 고르기 (후기는 방 id로 연결)
+  - 거주 기간, 항목별 별점(채광·방음·보안·설명과 일치) 추가 — 방 상세·후기 상세에서 보여 준다
+  - 장점/단점 버튼으로 칸을 바꿔 가며 따로 쓴다
+  - 영상 올리기는 서버 기능이 없어서 뺐다
+#}
+{% set f = form if form is defined else {} %}
+{% macro val(key, default='') -%}
+  {%- if f and f.get(key) is not none %}{{ f.get(key) }}{% elif editing %}{{ review[key] if review[key] is not none else default }}{% else %}{{ default }}{% endif -%}
+{%- endmacro %}
+{% macro rating_val(key) -%}
+  {%- if f and f.get(key) %}{{ f.get(key) }}{% elif editing %}{{ review.ratings[key] or '' }}{% endif -%}
+{%- endmacro %}
+{% macro star_input(name, current, big=False) %}
+<div class="write-rating{{ '' if big else ' sm' }}" role="radiogroup">
+  {% for n in [5, 4, 3, 2, 1] %}
+  <input type="radio" name="{{ name }}" id="{{ name }}{{ n }}" value="{{ n }}" {% if current|string == n|string %}checked{% endif %}>
+  <label for="{{ name }}{{ n }}" title="{{ n }}점">★</label>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{% block page %}
+<div class="ieum-scroll">
+<main class="write-page">
+  <div class="write-path">
+    <a href="{{ url_for('reviews.review_list') }}">거주 후기</a><span>›</span>
+    {% if editing %}<a href="{{ url_for('reviews.review_detail', review_id=review.review_id) }}">후기 상세</a><span>›</span>{% endif %}
+    <span>{{ page_title }}</span>
+  </div>
+
+  <section class="write-container">
+    <div class="write-card">
+      <h2 class="write-title">{{ page_title }}</h2>
+      {% if error %}<p class="write-error" role="alert">{{ error }}</p>{% endif %}
+
+      {% if not editing and not hmode and not rooms %}
+        <p class="write-empty">후기를 남길 수 있는 방이 아직 없어요. 내가 내놓은 방에는 후기를 쓸 수 없어요.</p>
+        <a class="write-back" href="{{ url_for('reviews.review_list') }}">‹ 리뷰 목록으로 돌아가기</a>
+      {% else %}
+      <form id="review-form" method="post" enctype="multipart/form-data"
+            action="{{ url_for('reviews.edit_review', review_id=review.review_id) if editing else url_for('reviews.register_review') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {% if handover is not none %}<input type="hidden" name="handover_id" value="{{ handover.handover_id }}">{% endif %}
+
+        <div class="write-top">
+          <!-- 사진 미리보기: 이미 올린 사진(수정) + 새로 고른 사진 -->
+          <div class="write-photo-list" id="photo-list">
+            {% if editing %}{% for name in review.images %}
+            <label class="write-image-card saved">
+              <img src="{{ m.photo_url(name) }}" alt="올린 사진 {{ loop.index }}">
+              <input type="checkbox" name="remove_image" value="{{ name }}" hidden>
+              <span class="image-delete" title="이 사진 빼기">×</span>
+            </label>
+            {% endfor %}{% endif %}
+            <p class="photo-hint" id="photo-hint">사진은 최대 {{ max_images }}장까지 올릴 수 있어요.</p>
+          </div>
+
+          <div class="write-side">
+            <div class="rating-box">
+              <span class="rating-label">전체 별점</span>
+              {{ star_input('rating', val('rating', '4'), True) }}
+            </div>
+            <div class="write-upload">
+              <label class="upload-btn photo-btn">
+                <img src="{{ url_for('static', filename='img/reviews/Cameraicon.png') }}" alt="">
+                <span>사진</span>
+                <input type="file" name="pictures" id="pictures" accept="image/*" multiple hidden>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="write-field">
+          <label for="review-title">제목:</label>
+          <input type="text" id="review-title" name="title" maxlength="60" required
+                 placeholder="후기 제목을 입력해주세요." value="{{ val('title') }}">
+        </div>
+
+        {% if hmode %}
+        <div class="write-field">
+          <label>받은 물건:</label>
+          <span class="fixed-room">{% if hitem %}{{ hitem.item }} · {{ '무료 나눔' if hitem.price == 0 else '{:,}원'.format(hitem.price) }} · 물려준 학생 {{ hitem.owner_id }}{% else %}삭제된 물건{% endif %}</span>
+        </div>
+        {% else %}
+        <div class="write-field">
+          <label for="review-room">방:</label>
+          {% if editing %}
+            <span class="fixed-room">{{ room.title ~ ' · ' ~ room.address if room else '삭제된 방' }}</span>
+          {% else %}
+            <select id="review-room" name="room_id" required>
+              <option value="">후기를 남길 방을 골라 주세요.</option>
+              {% set picked = f.get('room_id') or selected_room %}
+              {% for room in rooms %}<option value="{{ room.room_id }}" {% if room.room_id == picked %}selected{% endif %}>{{ room.title }} · {{ room.address }}</option>{% endfor %}
+            </select>
+          {% endif %}
+        </div>
+
+        <div class="write-field">
+          <label for="review-period">거주 기간:</label>
+          <select id="review-period" name="period" required>
+            <option value="">얼마나 살았는지 골라 주세요.</option>
+            {% set period = val('period') %}
+            {% for key, label in periods.items() %}<option value="{{ key }}" {% if key == period %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+
+        <div class="item-ratings">
+          {% for key, label in rating_items.items() %}
+          <div class="item-rating"><span>{{ label }}</span>{{ star_input(key, rating_val(key)) }}</div>
+          {% endfor %}
+        </div>
+
+        {% endif %}
+
+        <div class="write-editor">
+          <div class="write-tabs" role="tablist">
+            <button type="button" class="write-tab good-tab on" data-tab="pros" role="tab">장점</button>
+            <button type="button" class="write-tab bad-tab" data-tab="cons" role="tab">단점</button>
+            <span class="tab-hint">버튼을 눌러 장점·단점을 따로 써 주세요. (단점은 선택)</span>
+          </div>
+          <textarea class="review-content" name="pros" id="pros" maxlength="1000"
+                    placeholder="{{ '물건 상태, 전달받을 때 좋았던 점을 자유롭게 작성해주세요.' if hmode else '좋았던 점을 자유롭게 작성해주세요. (채광, 교통, 집주인, 주변 가게 등)' }}">{{ val('pros') }}</textarea>
+          <textarea class="review-content" name="cons" id="cons" maxlength="1000" hidden
+                    placeholder="{{ '설명과 달랐던 점, 아쉬웠던 점을 작성해주세요.' if hmode else '아쉬웠던 점을 자유롭게 작성해주세요. (소음, 결로, 관리비 등)' }}">{{ val('cons') }}</textarea>
+        </div>
+
+        <div class="write-bottom">
+          <a class="write-back" href="{{ url_for('reviews.review_detail', review_id=review.review_id) if editing else url_for('reviews.review_list') }}">‹ {{ '후기로 돌아가기' if editing else '리뷰 목록으로 돌아가기' }}</a>
+          <button type="submit" class="write-submit">{{ '수정 완료' if editing else '리뷰 등록' }}</button>
+          <div class="write-management"></div>
+        </div>
+      </form>
+      {% endif %}
+    </div>
+  </section>
+</main>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var form = document.getElementById('review-form');
+  if (!form) return;
+  var MAX = {{ max_images }};
+  var input = document.getElementById('pictures');
+  var list = document.getElementById('photo-list');
+  var hint = document.getElementById('photo-hint');
+  var picked = [];   // 새로 고른 사진 (DataTransfer로 input에 다시 넣는다)
+
+  function savedCount() {
+    return list.querySelectorAll('.write-image-card.saved:not(.removed)').length;
+  }
+  function syncInput() {
+    var dt = new DataTransfer();
+    picked.forEach(function (f) { dt.items.add(f); });
+    input.files = dt.files;
+  }
+  function render() {
+    list.querySelectorAll('.write-image-card.new').forEach(function (el) { el.remove(); });
+    picked.forEach(function (file, i) {
+      var card = document.createElement('div');
+      card.className = 'write-image-card new';
+      var img = document.createElement('img');
+      img.src = URL.createObjectURL(file); img.alt = '새 사진 ' + (i + 1);
+      var del = document.createElement('button');
+      del.type = 'button'; del.className = 'image-delete'; del.textContent = '×'; del.title = '이 사진 빼기';
+      del.addEventListener('click', function () { picked.splice(i, 1); syncInput(); render(); });
+      card.appendChild(img); card.appendChild(del);
+      list.insertBefore(card, hint);
+    });
+    var total = savedCount() + picked.length;
+    hint.textContent = total ? '사진 ' + total + '/' + MAX + '장' : '사진은 최대 ' + MAX + '장까지 올릴 수 있어요.';
+  }
+  input.addEventListener('change', function () {
+    var room = MAX - savedCount() - picked.length;
+    var files = [].slice.call(input.files);
+    if (files.length > room) alert('사진은 최대 ' + MAX + '장까지 올릴 수 있어요. 앞의 ' + Math.max(room, 0) + '장만 넣었어요.');
+    picked = picked.concat(files.slice(0, Math.max(room, 0)));
+    syncInput(); render();
+  });
+  // 수정 화면: 이미 올린 사진의 ×를 누르면 '뺄 사진'으로 표시 (한 번 더 누르면 취소)
+  list.querySelectorAll('.write-image-card.saved').forEach(function (card) {
+    var box = card.querySelector('input[type=checkbox]');
+    card.addEventListener('click', function (e) {
+      e.preventDefault();
+      box.checked = !box.checked;
+      card.classList.toggle('removed', box.checked);
+      render();
+    });
+  });
+  render();
+
+  // 장점 / 단점 칸 바꾸기
+  var tabs = form.querySelectorAll('.write-tab');
+  tabs.forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      tabs.forEach(function (t) { t.classList.toggle('on', t === tab); });
+      ['pros', 'cons'].forEach(function (id) { document.getElementById(id).hidden = id !== tab.dataset.tab; });
+      document.getElementById(tab.dataset.tab).focus();
+    });
+  });
+
+  // 보내기 전 확인: 숨어 있는 '장점' 칸이 비어 있으면 그 칸을 보여 준다
+  form.addEventListener('submit', function (e) {
+    var pros = document.getElementById('pros');
+    if (!pros.value.trim()) {
+      e.preventDefault();
+      tabs[0].click();
+      alert('좋았던 점(장점)을 써 주세요.');
+      return;
+    }
+    var missing = [].filter.call(form.querySelectorAll('.write-rating'), function (g) {
+      return !g.querySelector('input:checked');
+    });
+    if (missing.length) { e.preventDefault(); alert('별점을 모두 골라 주세요.'); }
+  });
+})();
+</script>
 {% endblock %}

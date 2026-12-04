@@ -66,10 +66,10 @@ def create_app(service_factory=None, user_service_factory=None, review_service_f
     register_auth_routes(app, user_service_factory or _firebase_user_service,
                          verification_service_factory or _firebase_verification_service,
                          email_sender or make_sender(logger=app.logger))
+    handover_factory = handover_service_factory or _firebase_handover_service
     app.register_blueprint(create_review_blueprint(review_service_factory or _firebase_review_service,
-                                                   room_factory))
-    app.register_blueprint(create_handover_blueprint(handover_service_factory or _firebase_handover_service,
-                                                     room_factory))
+                                                   room_factory, handover_factory))
+    app.register_blueprint(create_handover_blueprint(handover_factory, room_factory))
 
     return app
 

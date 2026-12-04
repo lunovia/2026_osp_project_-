@@ -15,7 +15,8 @@
 {% if handover.description %}<h2>설명</h2><p style="white-space: pre-line">{{ handover.description }}</p>{% endif %}
 
 {% if handover.status == 'reserved' %}
-  <p>{% if handover.receiver_id == session.get('id') %}내가 받기로 한 물건이에요.{% else %}이미 예약된 물건이에요. (받는 학생: {{ handover.receiver_id }}){% endif %}</p>
+  <p>{% if handover.receiver_id == session.get('id') %}내가 받기로 한 물건이에요.
+     <a href="{{ url_for('reviews.register_review', handover_id=handover.handover_id) }}">물려받은 후기 쓰기</a>{% else %}이미 예약된 물건이에요. (받는 학생: {{ handover.receiver_id }}){% endif %}</p>
 {% elif handover.owner_id == session.get('id') %}
   <p>내가 등록한 물건이에요. 다른 학생의 신청을 기다리고 있어요.</p>
 {% else %}

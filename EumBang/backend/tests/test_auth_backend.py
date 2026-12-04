@@ -5,6 +5,7 @@ import unittest.mock
 
 from services.email_verification import (EmailVerificationService, VerificationError,
                                          build_message, load_mail_config)
+from services.handover_service import HandoverService
 from services.review_service import ReviewService
 from services.room_service import RoomService
 from services.user_service import UserService, ValidationError, is_ewha_email, parse_signup
@@ -78,6 +79,7 @@ class SignupRouteTests(unittest.TestCase):
         app = create_app(service_factory=lambda: RoomService(self.db),
                          user_service_factory=lambda: UserService(self.db),
                          review_service_factory=lambda: ReviewService(self.db),
+                         handover_service_factory=lambda: HandoverService(self.db),
                          verification_service_factory=lambda: EmailVerificationService(self.db),
                          email_sender=lambda email, code: False)
         app.config['TESTING'] = True
