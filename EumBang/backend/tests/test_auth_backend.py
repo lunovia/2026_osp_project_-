@@ -407,6 +407,13 @@ class AccountRecoveryTests(unittest.TestCase):
         self.assertEqual(len(self.mails), 1)
         self.assertEqual(self.post('/find-id', email='a@gmail.com').status_code, 400)
 
+    def test_find_id_resend_wait(self):
+        self.assertEqual(self.post('/find-id', email='ewha_in@ewha.ac.kr').status_code, 200)
+        again = self.post('/find-id', email='ewha_in@ewha.ac.kr')
+        self.assertEqual(again.status_code, 400)
+        self.assertIn('메일을 방금 보냈어요', again.data.decode())
+        self.assertEqual(len(self.mails), 1)
+
     def code_from_mail(self):
         return re.search(r'\[(\d{6})\]', self.mails[-1][2]).group(1)
 

@@ -22,6 +22,12 @@ def register_recovery_routes(app, service_factory, verification_factory, send_te
     def csrf_token():
         return session.setdefault('auth_csrf', secrets.token_urlsafe(32))
 
+    def find_id_limits():
+        # 인증번호 기록 객체의 '30초 안에 다시 보내기 금지' 규칙만 빌려 쓴다. (기록 위치: find_id_limits)
+        limiter = verification_factory()
+        limiter.node = 'find_id_limits'
+        return limiter
+
     def check_csrf():
         submitted = request.form.get('csrf_token', '')
         if not secrets.compare_digest(submitted.encode(), csrf_token().encode()):
@@ -47,6 +53,11 @@ def register_recovery_routes(app, service_factory, verification_factory, send_te
             user = service_factory().find_by_email(email)
             sent = True
             if user:
+                # 같은 메일로 아이디 메일을 연달아 보내지 못하게 30초 제한 (남의 메일함 도배 방지)
+                try:
+                    find_id_limits().issue(email)
+                except VerificationError as exc:
+                    raise ValidationError(str(exc).replace('인증번호를', '메일을')) from None
                 sent = send_text(email, '[이음방] 아이디 안내',
                                  f'안녕하세요, 이음방이에요.\n\n'
                                  f'{email} 로 가입한 아이디는 [{user["id"]}] 이에요.\n\n'
