@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 import smtplib
+import ssl as tls_module
 
 from backup import create_backup, digest
 from services.email_verification import make_text_sender
@@ -18,13 +19,16 @@ class DeliveryTests(unittest.TestCase):
                 if fallback:
                     ssl.side_effect = smtplib.SMTPConnectError(421, 'offline')
                 self.assertTrue(make_text_sender(config=config)('recipient@example.invalid', 'test', 'test'))
-                ssl.assert_called_once_with('smtp.gmail.com', 465, timeout=10)
+                context = ssl.call_args.kwargs['context']
+                self.assertEqual(context.verify_mode, tls_module.CERT_REQUIRED)
+                self.assertTrue(context.check_hostname)
+                ssl.assert_called_once_with('smtp.gmail.com', 465, timeout=10, context=context)
                 transport = tls.return_value.__enter__.return_value if fallback else ssl.return_value.__enter__.return_value
                 transport.login.assert_called_once_with(config['user'], config['app_password'])
                 transport.send_message.assert_called_once()
                 if fallback:
                     tls.assert_called_once_with('smtp.gmail.com', 587, timeout=10)
-                    transport.starttls.assert_called_once()
+                    transport.starttls.assert_called_once_with(context=context)
                 else:
                     tls.assert_not_called()
 

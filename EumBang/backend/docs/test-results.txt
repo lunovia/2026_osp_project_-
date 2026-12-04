@@ -19,8 +19,11 @@ Integrated with origin/main 2b797c2 (PRs #9, #11-15).
 - Real Firebase read only: 1 user, 1 room, 1 review, 0 handovers at audit time.
   Private snapshot outside repository saved; two referenced photo files could not be found
   in local user/temp folders, so its manifest correctly reports an incomplete photo backup.
-- Real SMTP test email NOT SENT: no sender account configuration present. Recipient authorized
-  separately by the user. Inbox delivery remains a manual confirmation after sender setup.
+- Real SMTP delivery attempted after local sender setup, but the connection closed; inbox
+  delivery is NOT confirmed. Local sender/app-password format requires correction.
+  SSL and STARTTLS use certifi CAs with certificate/hostname verification enabled.
+  Live TLS handshakes on both 465 and 587 passed without login or message submission.
+  No repeat message sent during connection diagnostics; credentials remain ignored/private.
 - No Firebase records/rules changed; credentials/stash untouched. No public deployment claimed.
 
 Historical results (superseded where behavior changed):

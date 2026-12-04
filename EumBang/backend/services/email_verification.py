@@ -18,9 +18,12 @@ import json
 import os
 import secrets
 import smtplib
+import ssl
 import time
 from email.message import EmailMessage
 from pathlib import Path
+
+import certifi
 
 CODE_TTL = 180          # 인증번호 유효 시간(초) = 3분
 RESEND_WAIT = 30        # 같은 이메일로 다시 보내려면 기다려야 하는 시간(초)
@@ -81,8 +84,11 @@ def build_message(sender, to_email, code):
 
 def _deliver(mail, message, logger=None):
     """Gmail로 메일 한 통을 보낸다. 465(SSL)가 막히면 587(STARTTLS)로 다시 시도한다."""
+    # macOS Python installations may not have the system CA store configured.
+    # Use the bundled CA list on both ports, retaining hostname verification.
+    context = ssl.create_default_context(cafile=certifi.where())
     try:
-        with smtplib.SMTP_SSL(SMTP_HOST, SMTP_SSL_PORT, timeout=10) as smtp:
+        with smtplib.SMTP_SSL(SMTP_HOST, SMTP_SSL_PORT, timeout=10, context=context) as smtp:
             smtp.login(mail['user'], mail['app_password'])
             smtp.send_message(message)
     except smtplib.SMTPAuthenticationError:
@@ -91,7 +97,7 @@ def _deliver(mail, message, logger=None):
         if logger is not None:
             logger.warning('SMTP 465 failed (%s); retrying with 587 STARTTLS', first_error)
         with smtplib.SMTP(SMTP_HOST, SMTP_STARTTLS_PORT, timeout=10) as smtp:
-            smtp.starttls()
+            smtp.starttls(context=context)
             smtp.login(mail['user'], mail['app_password'])
             smtp.send_message(message)
 

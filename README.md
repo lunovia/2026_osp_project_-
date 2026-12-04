@@ -46,6 +46,9 @@ server-side and must never be shipped to the frontend or committed to Git.
 ```
 
 환경변수 `EUMBANG_MAIL_USER`, `EUMBANG_MAIL_APP_PASSWORD`로도 설정할 수 있어요.
+일반 Gmail 비밀번호가 아니라 Google에서 발급한 16자리 앱 비밀번호를 사용하세요.
+앱 비밀번호를 받기 위한 Google 계정 설정은 계정 소유자가 직접 해 주세요.
+SMTP 465/587 연결은 certifi 인증서 목록으로 서버 인증서와 호스트 이름을 확인해요.
 설정이 없으면 **개발 모드**로 동작해서, 메일 대신 서버 터미널에 인증번호가 출력돼요.
 (`[이음방 개발 모드] ...@ewha.ac.kr 인증번호: 123456`)
 
