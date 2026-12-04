@@ -101,6 +101,28 @@ class UserService:
         self.db.child('users').child(data['id']).set(record)
         return record
 
+    def find_by_email(self, email):
+        """학교 이메일로 가입한 회원을 찾는다. (아이디 찾기·비밀번호 재설정용, 없으면 None)"""
+        users = self.db.child('users').get().val() or {}
+        if not isinstance(users, dict):
+            return None
+        for user_id, user in users.items():
+            if isinstance(user, dict) and user.get('email') == email:
+                return dict(user, id=user.get('id', user_id))
+        return None
+
+    def set_password(self, user_id, pw):
+        """비밀번호를 바꾼다. 비밀번호 원문은 저장하지 않고 해시만 저장한다."""
+        if not 8 <= len(pw) <= 64:
+            raise ValidationError('비밀번호는 8~64자로 입력해 주세요.', 'pw')
+        record = self.db.child('users').child(user_id).get().val()
+        if not isinstance(record, dict):
+            raise LookupError(user_id)
+        record['pw_hash'] = generate_password_hash(pw)
+        record['pw_changed_at'] = datetime.now(timezone.utc).isoformat()
+        # pyrebase는 set()/get() 뒤 경로가 초기화되므로 child()부터 새로 만들어 전체 기록을 저장한다.
+        self.db.child('users').child(user_id).set(record)
+
     def authenticate(self, user_id, pw):
         """아이디와 비밀번호가 맞으면 회원 정보를, 아니면 None을 돌려준다."""
         user = self.get_user((user_id or '').strip().lower())
