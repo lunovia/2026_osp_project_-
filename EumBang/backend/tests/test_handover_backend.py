@@ -2,6 +2,7 @@
 import io
 import re
 import tempfile
+import json
 import unittest
 
 from services.handover_service import HandoverService, parse_handover
@@ -36,11 +37,64 @@ class PyrebaseLikeFirebase(FakeFirebase):
             self.path = ()
 
 
+class EtagFirebase(PyrebaseLikeFirebase):
+    """pyrebase의 get_etag / conditional_set 흉내. 저장할 때 ETag가 다르면 {'ETag','value'}를 돌려준다.
+    before_save에 함수를 넣으면 'ETag를 받은 뒤 ~ 저장하기 전' 사이에 실행한다. (동시에 누르는 상황)"""
+    before_save = None
+
+    def _current(self):
+        node = self.store
+        for key in self.path:
+            node = node.get(key) if isinstance(node, dict) else None
+        return node
+
+    def get_etag(self):
+        try:   # Pyrebase4 최신 버전처럼 {'ETag', 'value'}를 돌려준다.
+            return {'ETag': str(hash(json.dumps(self._current(), sort_keys=True))), 'value': self._current()}
+        finally:
+            self.path = ()
+
+    def conditional_set(self, data, etag):
+        path = self.path
+        if self.before_save:
+            hook, self.before_save = self.before_save, None
+            self.path = ()
+            hook()
+            self.path = path
+        current_etag = str(hash(json.dumps(self._current(), sort_keys=True)))
+        if current_etag != etag:
+            self.path = ()
+            return {'ETag': current_etag, 'value': None}
+        self.set(data)
+        return data
+
+
 class HandoverServiceTests(unittest.TestCase):
     def setUp(self):
         self.db = FakeFirebase()
         self.room_id = RoomService(self.db).insert_room(parse_room(room_form(), 'owner_a'), ['a.png'])
         self.service = HandoverService(self.db)
+
+    def test_two_students_claim_at_the_same_time(self):
+        db = EtagFirebase()
+        room_id = RoomService(db).insert_room(parse_room(room_form(), 'owner_a'), [])
+        service = HandoverService(db)
+        hid = service.insert_handover(parse_handover(handover_form(room_id), 'owner_a'), [])
+        # 학생 A가 ETag를 받은 직후, 학생 B의 신청이 먼저 저장되는 상황
+        db.before_save = lambda: HandoverService(db).claim(hid, 'student_b')
+        with self.assertRaises(ValidationError) as ctx:
+            service.claim(hid, 'student_a')
+        self.assertIn('먼저 예약', str(ctx.exception))
+        saved = db.store['handovers'][hid]
+        self.assertEqual((saved['status'], saved['receiver_id']), ('reserved', 'student_b'))  # B의 예약이 지켜짐
+        self.assertEqual(set(db.store), {'rooms', 'handovers'})
+
+    def test_claim_with_etag_when_nobody_else(self):
+        db = EtagFirebase()
+        room_id = RoomService(db).insert_room(parse_room(room_form(), 'owner_a'), [])
+        service = HandoverService(db)
+        hid = service.insert_handover(parse_handover(handover_form(room_id), 'owner_a'), [])
+        self.assertEqual(service.claim(hid, 'student_a')['receiver_id'], 'student_a')
 
     def add(self, **changes):
         return self.service.insert_handover(parse_handover(handover_form(self.room_id, **changes), 'owner_a'), [])
@@ -162,6 +216,8 @@ class HandoverRouteTests(unittest.TestCase):
         self.login('student_c')
         again = self.client.post(f'/handover/{handover_id}/claim', data={'csrf_token': token})
         self.assertEqual(again.status_code, 400)
+        self.assertIn('이미 다른 학생이 예약한 물건이에요', again.data.decode())
+        self.assertIn('이미 예약된 물건이에요', again.data.decode())       # 받을게요 버튼 대신
         self.assertEqual(self.db.store['handovers'][handover_id]['receiver_id'], 'student_b')
 
     def test_only_own_room_and_csrf(self):

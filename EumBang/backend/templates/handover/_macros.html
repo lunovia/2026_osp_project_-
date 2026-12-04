@@ -1,0 +1,14 @@
+{# 물려주기 화면에서 같이 쓰는 조각들 #}
+{% macro photo_url(name) %}{{ url_for('static', filename='room_uploads/' ~ name) }}{% endmacro %}
+
+{% macro price(item) -%}
+{{ '무료 나눔' if item.price == 0 else '{:,}원'.format(item.price) }}
+{%- endmacro %}
+
+{% macro status_tag(item) -%}
+<span class="st-tag{{ ' reserved' if item.status == 'reserved' }}">{{ item.status_label }}</span>
+{%- endmacro %}
+
+{% macro until(item) -%}
+{%- if item.available_until %}{{ item.available_until|replace('-', '.') }}까지{% endif -%}
+{%- endmacro %}
