@@ -83,26 +83,22 @@ class RoomUIIntegrationTests(unittest.TestCase):
         self.assertEqual(frontend_data(self.client.get(result.location))['page'], 'post')
 
     def test_all_source_page_structures_are_identical(self):
-        for path in ('/login', '/signup'):
-            page = self.client.get(path)
-            key = path[1:]
-            self.assertEqual(Structure(page.text).tags,
-                             Structure((FRONTEND / PAGES[key]).read_text()).tags)
         self.login()
         room = self.room()
         review = ReviewService(self.db).insert_review(dict(room_id=room, reviewer_id='other',
             title='실제 후기', pros='좋아요', cons='', rating=4, ratings={}, period='6m_1y'), [])
         for path, key in [('/rooms/home','home'), ('/rooms/','map'),
                           ('/rooms/register','post'), ('/rooms/'+room,'detail'),
-                          ('/rooms/drafts','drafts'), ('/reviews/','reviews'),
-                          ('/reviews/register','review-post'), ('/reviews/'+review,'review-detail'),
+                          ('/rooms/drafts','drafts'),
                           ('/frontend/files/inquiry.html?id='+room,'inquiry'),
                           ('/frontend/files/inbox.html','inbox')]:
             with self.subTest(page=key):
                 page = self.client.get(path)
                 self.assertEqual(page.status_code, 200)
-                self.assertEqual(Structure(page.text).tags,
-                                 Structure((FRONTEND/PAGES[key]).read_text()).tags)
+                self.assertEqual(Structure(re.sub(r'<div class="ieum-hd-wrap">.*?</header>\s*</div>', '', page.text, flags=re.S)).tags,
+                                 Structure((FRONTEND/PAGES[key]).read_text().replace('<div id="ieum-header"></div>', '').replace('../ieumbang/common.css', '/static/css/common.css').replace('href="common.css"', 'href="/static/css/common.css"')).tags)
+                self.assertLess(page.text.index('class="ieum-hd"'), page.text.index('/static/js/common.js'))
+                self.assertIn('data-k="share"', page.text)
                 self.assertNotIn('room-bindings.css', page.text)
                 self.assertNotIn('/static/rooms.css', page.text)
                 self.assertNotIn('room-shell', page.text)
@@ -304,13 +300,13 @@ class RoomUIIntegrationTests(unittest.TestCase):
     def test_original_review_form_json_upload(self):
         self.login()
         room_id = self.room(owner='other')
-        page = frontend_data(self.client.get('/reviews/register?room_id='+room_id))
-        self.assertEqual(page['selected_room'],room_id)
+        page = self.client.get('/reviews/register?room_id='+room_id)
+        self.assertIn('value="'+room_id+'"', page.text)
         result = self.client.post('/reviews/register?format=json',data=dict(
             room_id=room_id,title='실제 후기',pros='좋아요',cons='',period='6m_1y',rating='4',
-            light='5',noise='3',safety='4',accuracy='4',csrf_token=page['csrf_token'],pictures=self.png()))
+            light='5',noise='3',safety='4',accuracy='4',csrf_token=self.token(page),pictures=self.png()))
         self.assertEqual(result.status_code,201)
-        data = frontend_data(self.client.get('/reviews/'+result.json['review_id']))
+        data = self.client.get('/reviews/'+result.json['review_id']+'?format=json').json
         self.assertEqual(data['review']['ratings']['light'],5)
         self.assertEqual(len(data['review']['images']),1)
 

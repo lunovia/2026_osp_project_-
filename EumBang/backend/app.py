@@ -3,15 +3,16 @@
 import os
 from pathlib import Path
 
-from flask import Flask, send_from_directory
+from flask import Flask, render_template, request, send_from_directory
 
 from database import RoomDBhandler
 from routes.auth import register_auth_routes
 from routes.handover import create_handover_blueprint
 from routes.reviews import create_review_blueprint
 from routes.rooms import create_room_blueprint
-from services.email_verification import EmailVerificationService, make_sender
 from routes.original_frontend import register_original_frontend
+from routes.account_recovery import register_recovery_routes
+from services.email_verification import EmailVerificationService, make_sender, make_text_sender
 from services.handover_service import HandoverService
 from services.review_service import ReviewService
 from services.room_service import RoomService
@@ -44,7 +45,8 @@ def _firebase_verification_service():
 
 
 def create_app(service_factory=None, user_service_factory=None, review_service_factory=None,
-               handover_service_factory=None, verification_service_factory=None, email_sender=None):
+               handover_service_factory=None, verification_service_factory=None, email_sender=None,
+               text_sender=None):
     """Build the room backend, allowing tests to inject an in-memory service."""
     app = Flask(
         __name__,
@@ -69,10 +71,23 @@ def create_app(service_factory=None, user_service_factory=None, review_service_f
     register_auth_routes(app, user_service_factory or _firebase_user_service,
                          verification_service_factory or _firebase_verification_service,
                          email_sender or make_sender(logger=app.logger))
-    app.register_blueprint(create_review_blueprint(review_factory,
-                                                   room_factory))
-    app.register_blueprint(create_handover_blueprint(handover_factory,
-                                                     room_factory))
+
+    def reset_codes():
+        # 비밀번호 재설정 인증번호는 회원가입 인증번호와 다른 위치(password_codes)에 둔다.
+        verifier = (verification_service_factory or _firebase_verification_service)()
+        verifier.node = 'password_codes'
+        return verifier
+    @app.errorhandler(404)
+    def not_found(_error):
+        # 없는 주소로 들어오면 Flask 기본 영어 화면 대신 이음방 화면으로 안내한다.
+        if request.args.get('format') == 'json' or request.path.startswith('/static/'):
+            return {'error': '찾는 페이지가 없어요.'}, 404
+        return render_template('rooms/error.html', message='찾는 페이지가 없어요. 주소를 다시 확인해 주세요.'), 404
+
+    register_recovery_routes(app, user_service_factory or _firebase_user_service, reset_codes,
+                             text_sender or make_text_sender(logger=app.logger))
+    app.register_blueprint(create_review_blueprint(review_factory, room_factory, handover_factory))
+    app.register_blueprint(create_handover_blueprint(handover_factory, room_factory))
     register_original_frontend(app, room_factory, user_service_factory or _firebase_user_service,
                                review_factory, handover_factory)
 

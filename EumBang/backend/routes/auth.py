@@ -111,8 +111,8 @@ def register_auth_routes(app, service_factory, verification_factory, send_code):
 
     @app.get('/', endpoint='home')
     def home():
-        # 첫 화면: 로그인했으면 방 목록, 아니면 로그인 화면으로 보낸다.
-        return redirect(url_for('rooms.room_list' if session.get('id') else 'login'))
+        # 첫 화면: 로그인했으면 원본 홈, 아니면 로그인 화면으로 보낸다.
+        return redirect(url_for('rooms.home' if session.get('id') else 'login'))
 
     @app.route('/signup', methods=['GET', 'POST'], endpoint='signup')
     def signup():

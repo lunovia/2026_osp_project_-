@@ -55,43 +55,21 @@ Open the Flask app at `/rooms/home` (original home), `/rooms/` (list, filters, r
 `/rooms/register` (multipart registration with photo previews), or
 `/rooms/<room_id>` (photo gallery, room details, links to A's reviews/handovers).
 Use A's `/signup` and `/login`; these pages share the server session.
-The Flask app now reads the actual HTML from `EumBang/frontend/`, including the
-original login/signup, home, map, room form/detail and Mary's review pages.
-`/frontend/files/index.html` and the original relative links work on the Flask server.
-Opening HTML directly from disk still opens the unconnected static demo.
-All source frontend files remain unchanged. CSS and `ieumbang/common.js` are served
-byte-for-byte: original menu (including 문의함), typography, grids, filters, stars,
-gallery and scaling. There is no replacement room stylesheet or copied room layout.
-The backend adds a base URL, escaped data/CSRF bootstrap, and transport adapters for
-demo scripts at response time. `routes/original_frontend.py` and `static/original-*.js`
-contain this connection; passwords/session authentication use the existing UserService.
-The source designs use a scaled desktop canvas; mobile styling is unchanged.
+The room adapter reads the original home, map, room form/detail, drafts and inquiry
+HTML from `EumBang/frontend/`. Source files remain unchanged. Original relative
+links work on the Flask server; opening HTML directly still opens the old static demo.
+Auth, account recovery, reviews and handovers use A's current templates/controllers.
+Old static auth/review links redirect to these current routes, preserving room links.
+All pages reuse the same server-rendered menu and login session. The old room
+backend templates/assets remain in the repository for preservation; normal room
+pages use the source adapter.
 
-The original rating sliders, recommendations and residence period now persist with
-the room; they are the owner's self-assessment, distinct from A's resident reviews.
-Details show real linked handovers and reviews. The source's scroll list receives
-all rooms, and its existing chips/dropdowns/sort work on those real records.
-The JSON list API retains its filters, pagination and all-result map points.
-Map-area search filters the entire current result set; nearby facilities use Kakao Places.
-The 5/10 minute controls indicate approximate 400/800m circles, not calculated routes.
-Drafts and favorites are stored only in the current browser, separately per account;
-draft photos must be selected again. Inquiry/visit controls clearly report that
-requests are not connected, and verified safety-route data is still pending.
-
-The source room form had hardcoded summary text rather than listing inputs. Those
-same elements are now editable: title, public address (optionally `· 정문 도보 N분`),
-`월세 50 / 보증금 500 / 관리비 5` (만원; management fee optional), residence period,
-`6.5평 · 3층`, and the existing tag for `YYYY-MM-DD` availability. No extra form rows
-or checkbox groups are inserted. The original five-photo UI submits actual selected
-files; sample thumbnails are not uploaded. Address geocoding is optional when Kakao
-is configured, with no fabricated coordinates on failure. Facilities/manual coordinates
-remain supported by the JSON/form API; the source form has no dedicated controls.
-Mary's review form keeps its layout; native prompts collect the residence period and
-four category scores missing from that source form. Video/edit/delete/helpful requests
-are explicitly marked pending. Signup uses A's real send-code/verify-code endpoints and the same signup handler.
-The server requires a verified matching email and consent on both legacy and JSON
-signup URLs; phone values use A's normalized phone field. The static demo bypass is
-never executed. SMTP and development mode follow A's existing configuration.
+Room photos, owner ratings, recommendations and draft fields connect to real server
+records. The map uses actual filtered room coordinates; walking times are owner
+input, not calculated routes. Unverified safety routes, inquiry/visit requests and
+room editing/closing remain outside the implemented scope. A's room/handover reviews,
+review editing/deletion/helpful votes, email verification and account recovery are
+preserved. No video upload is advertised.
 
 Preview without Firebase, from the repository root:
 
@@ -134,11 +112,66 @@ cd EumBang/backend
 PYTHONDONTWRITEBYTECODE=1 ../../venv/bin/python -m unittest discover -s tests -v
 ```
 
-Still pending: real Firebase/browser acceptance, configured Kakao verification,
-deployment and an actual backup schedule. Inquiry/visit requests and room edit/close
-are separate follow-ups if included in the agreed scope. Standalone handover pages
-retain A's existing templates because this frontend has no corresponding standalone
-handover designs; room handover cards link to them.
+Before shared deployment, configure a real mail sender, verify Kakao for the exact
+web origin, choose a persistent upload disk and keep private backups on another disk.
+A test request accepted by SMTP is not proof of inbox delivery. The local preview
+intentionally uses temporary data and never sends real mail.
+
+## Fresh setup and private backups
+
+Use Python 3.14 (verified) and run these commands from the repository root:
+
+```sh
+python3 -m venv .venv
+./.venv/bin/python -m pip install -r EumBang/backend/requirements.lock.txt
+./.venv/bin/python EumBang/backend/demo_rooms.py --port 5053
+```
+
+If another server uses that port, choose another one. No Firebase files or mail
+credentials are needed for the preview. Accounts: `demo_owner` / `demo_student`,
+password `DemoRoom123!`. The preview is local and temporary.
+
+For persistent operation, keep the ignored Firebase/server-key files in
+`authentication/`, configure the Gmail sender as described above, and use a fixed
+private `FLASK_SECRET_KEY`. Create an external photo folder, **copy existing photos
+first**, and set `ROOM_UPLOAD_FOLDER` to its absolute path. Restart with the same
+folder every time. An empty new folder cannot recover earlier missing images.
+
+```sh
+./.venv/bin/python -m flask --app EumBang/backend/app.py run --port 5052
+```
+
+For example, after setting `ROOM_UPLOAD_FOLDER` to your external photo folder:
+
+```sh
+./.venv/bin/python EumBang/backend/backup.py \
+  --uploads "$ROOM_UPLOAD_FOLDER" \
+  --output "$HOME/EumBangBackups/backup-$(date +%Y%m%d-%H%M%S)"
+```
+
+The output must be a **new directory outside this repository**. It contains private
+`database.json`, all upload files, and a SHA-256 manifest. File permissions are private.
+The tool only reads `users`, `rooms`, `reviews`, `handovers`; it never changes Firebase
+or includes EwhaMarket data. Temporary verification/reset codes and service keys
+are excluded. Missing photos produce an incomplete manifest and exit status 2.
+Pause uploads/edits while taking a backup: separate Firebase reads are not a database
+transaction. Store an additional copy on another private disk, and check hashes
+before any manual restore. No automatic restore or backup schedule is installed.
+
+Validation from the repository root:
+
+```sh
+cd EumBang/backend
+PYTHONDONTWRITEBYTECODE=1 ../../.venv/bin/python -m unittest discover -s tests -v
+node --test tests/test_kakao_layout.cjs
+```
+
+The acceptance test runs two separate sessions through verified signup, login,
+room/photo registration, review editing, handover reservation, restart and backup.
+All test writes stay in memory; its network connection guard forbids real DB access.
+EwhaMarket uses its own `requirements.txt` and can run separately on port 5000.
+The Flask development server is for local verification; shared hosting needs a
+production server, HTTPS and a persistent disk before it is considered deployed.
 
 ---
 
@@ -183,7 +216,7 @@ python EumBang/backend/app.py
 | `/reviews/` | 거주 후기 목록 · 상세 · 쓰기 | A |
 | `/handover/` | 물려주기 목록 · 상세 · 등록 · 받을게요 신청 | A |
 
-모든 화면은 같은 로그인 세션을 써요. Flask는 `EumBang/frontend/`의 원본 HTML과 CSS를 그대로 읽고 서버 데이터와 연결해요. 파일을 직접 열면 서버와 연결되지 않은 예전 데모 화면이 나와요.
+모든 화면은 같은 로그인 세션과 공통 메뉴를 써요. 방 화면은 원본 frontend 디자인에 서버 데이터를 연결하고, 회원·계정 찾기·후기·물려주기는 A의 최신 템플릿을 써요. 원본 frontend 파일은 바꾸지 않았어요. 파일을 직접 열면 예전 정적 데모가 나와요.
 
 ## Firebase 없이 미리보기
 
@@ -239,4 +272,5 @@ python -m unittest discover -s tests -v
 - 실제 Firebase·브라우저에서 최종 확인, 카카오 지도 키 설정 확인
 - 배포와 사진 백업 일정
 - 문의·방문 신청, 방 수정·마감 기능 (합의한 범위에 들어가면 따로 진행)
-- 독립 물려주기 화면 디자인 연결 (현재 원본 frontend에는 해당 화면이 없어 A의 템플릿 사용)
+- 실제 발신 계정 설정과 수신 확인, 실행 주소의 카카오 허용 도메인 확인
+- 방·후기 사진 원본을 찾고 외부 저장 폴더와 DB를 함께 백업하기 (위 도구 참고)

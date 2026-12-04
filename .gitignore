@@ -6,3 +6,9 @@ EwhaMarket/static/uploads/*
 !EwhaMarket/static/uploads/.gitkeep
 authentication/
 EumBang/backend/static/room_uploads/
+
+# Local setup and secrets
+.venv/
+.env
+.env.*
+!.env.example

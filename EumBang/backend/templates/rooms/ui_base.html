@@ -1,0 +1,23 @@
+{#
+  방 화면(B 담당) 공통 틀.
+  예전에는 이 파일이 따로 메뉴 바(room-header)를 그렸는데, 다른 화면과 메뉴 모양을 맞추려고
+  공통 틀(base.html)을 이어받도록 바꿨다. 방 화면들(list/detail/register/error)은 그대로
+  {% extends 'rooms/ui_base.html' %} + {% block content %} 를 쓰면 된다.
+  - 메뉴 바·로그인 표시: base.html (지금 화면 메뉴 강조는 주소를 보고 자동)
+  - 방 화면 스타일: files/style.css + static/rooms.css (그대로)
+  - 내용이 길어 스크롤해야 하므로 메뉴 아래를 .ieum-scroll 영역으로 둔다.
+#}
+{% extends 'base.html' %}
+{% block css %}
+<link rel="stylesheet" href="{{ url_for('rooms.design_asset', filename='files/style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='rooms.css') }}">
+{% endblock %}
+{% block body_attrs %}class="room-shell"{% endblock %}
+{% block page %}
+<div class="ieum-scroll">
+  <a class="skip-link" href="#content">본문으로 이동</a>
+  <main id="content" class="wrap room-wrap">{% block content %}{% endblock %}</main>
+  <footer class="room-footer">이화인이 살던 방, 다음 이화인에게.</footer>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='rooms.js') }}" defer></script>{% endblock %}

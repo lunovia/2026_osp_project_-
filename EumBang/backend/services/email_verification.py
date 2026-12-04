@@ -28,6 +28,8 @@ MAX_TRIES = 5           # 틀릴 수 있는 횟수
 
 SMTP_HOST = 'smtp.gmail.com'
 SMTP_PORT = 465
+SMTP_SSL_PORT = SMTP_PORT
+SMTP_STARTTLS_PORT = 587
 
 
 class VerificationError(ValueError):
@@ -77,6 +79,33 @@ def build_message(sender, to_email, code):
     return message
 
 
+def _deliver(mail, message, logger=None):
+    """Gmail로 메일 한 통을 보낸다. 465(SSL)가 막히면 587(STARTTLS)로 다시 시도한다."""
+    try:
+        with smtplib.SMTP_SSL(SMTP_HOST, SMTP_SSL_PORT, timeout=10) as smtp:
+            smtp.login(mail['user'], mail['app_password'])
+            smtp.send_message(message)
+    except smtplib.SMTPAuthenticationError:
+        raise   # 비밀번호 문제는 포트를 바꿔도 같으니 바로 알린다.
+    except (smtplib.SMTPServerDisconnected, smtplib.SMTPConnectError, OSError) as first_error:
+        if logger is not None:
+            logger.warning('SMTP 465 failed (%s); retrying with 587 STARTTLS', first_error)
+        with smtplib.SMTP(SMTP_HOST, SMTP_STARTTLS_PORT, timeout=10) as smtp:
+            smtp.starttls()
+            smtp.login(mail['user'], mail['app_password'])
+            smtp.send_message(message)
+
+
+def _mail_config(config, dev_only):
+    return None if dev_only else (config if config is not None else load_mail_config())
+
+
+def _dev_print(text, logger):
+    if logger is not None:
+        logger.warning(text)
+    print(text, flush=True)
+
+
 def make_sender(config=None, logger=None, dev_only=False):
     """send(email, code) 함수를 만든다. 돌려주는 값: 실제 메일을 보냈으면 True, 개발 모드면 False.
 
@@ -84,16 +113,31 @@ def make_sender(config=None, logger=None, dev_only=False):
     """
 
     def send(to_email, code):
-        mail = None if dev_only else (config if config is not None else load_mail_config())
+        mail = _mail_config(config, dev_only)
         if mail is None:
-            text = f'[이음방 개발 모드] {to_email} 인증번호: {code}'
-            if logger is not None:
-                logger.warning(text)
-            print(text, flush=True)
+            _dev_print(f'[이음방 개발 모드] {to_email} 인증번호: {code}', logger)
             return False
-        with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=10) as smtp:
-            smtp.login(mail['user'], mail['app_password'])
-            smtp.send_message(build_message(mail['user'], to_email, code))
+        _deliver(mail, build_message(mail['user'], to_email, code), logger)
+        return True
+
+    return send
+
+
+def make_text_sender(config=None, logger=None, dev_only=False):
+    """send(email, subject, body) 함수를 만든다. 아이디 찾기·비밀번호 재설정 메일용.
+    돌려주는 값은 make_sender와 같다. (개발 모드면 터미널에 본문을 출력)"""
+
+    def send(to_email, subject, body):
+        mail = _mail_config(config, dev_only)
+        if mail is None:
+            _dev_print(f'[이음방 개발 모드] {to_email} 에게 보낼 메일 — {subject}\n{body}', logger)
+            return False
+        message = EmailMessage()
+        message['Subject'] = subject
+        message['From'] = f'이음방 <{mail["user"]}>'
+        message['To'] = to_email
+        message.set_content(body)
+        _deliver(mail, message, logger)
         return True
 
     return send
@@ -102,20 +146,22 @@ def make_sender(config=None, logger=None, dev_only=False):
 class EmailVerificationService:
     """인증번호 기록을 Firebase에 읽고 쓰는 객체. now는 테스트에서 시간을 바꾸려고 받는다."""
 
-    def __init__(self, db, now=time.time):
+    def __init__(self, db, now=time.time, node='email_codes'):
+        # node: 기록을 둘 Firebase 경로. 회원가입은 email_codes, 비밀번호 재설정은 password_codes
         self.db = db
         self.now = now
+        self.node = node
 
     def _get(self, email):
-        data = self.db.child('email_codes').child(_email_key(email)).get().val()
+        data = self.db.child(self.node).child(_email_key(email)).get().val()
         return data if isinstance(data, dict) else None
 
     def _set(self, email, record):
-        self.db.child('email_codes').child(_email_key(email)).set(record)
+        self.db.child(self.node).child(_email_key(email)).set(record)
 
     def _delete(self, email):
         # Firebase에 null을 쓰면 그 key가 지워진다. (테스트용 가짜 DB도 같은 방법으로 동작)
-        self.db.child('email_codes').child(_email_key(email)).set(None)
+        self.db.child(self.node).child(_email_key(email)).set(None)
 
     def issue(self, email):
         """새 인증번호를 만들어 저장하고 돌려준다. (메일 보내기는 route가 한다)"""

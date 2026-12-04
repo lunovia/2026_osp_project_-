@@ -141,7 +141,14 @@ def create_handover_blueprint(handover_factory, room_factory):
         except LookupError:
             return error_page('등록된 물건이 없어요.', 404)
         except ValidationError as exc:
-            return error_page(str(exc), 400)
+            # 늦게 누른 학생에게는 오류 페이지 대신 물건 화면에 이유를 보여 준다.
+            try:
+                handover = handover_factory().get_handover(handover_id)
+                room = room_factory().get_room(handover['room_id']) if handover else None
+                return render_template('handover/detail.html', handover=handover, room=room,
+                                       csrf_token=csrf_token(), error=str(exc)), 400
+            except Exception:
+                return error_page(str(exc), 400)
         except Exception:
             current_app.logger.exception('Handover claim failed')
             return error_page('신청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.', 503)

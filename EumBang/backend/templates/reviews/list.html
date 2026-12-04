@@ -1,24 +1,88 @@
 {% extends 'base.html' %}
+{% import 'reviews/_macros.html' as m %}
 {% block title %}거주 후기{% endblock %}
-{% block content %}
-<h1>거주 후기</h1>
-{% if room %}
-  <p><a href="{{ url_for('rooms.room_detail', room_id=room.room_id) }}">{{ room.title }}</a>의 후기
-  {% if average is not none %}· 평균 별점 {{ average }}{% endif %}
-  · <a href="{{ url_for('reviews.review_list') }}">전체 후기 보기</a></p>
-{% else %}
-  <p>살아본 이화인이 남긴 솔직한 후기예요. (총 {{ total }}개)</p>
-{% endif %}
-<p><a href="{{ url_for('reviews.register_review', room_id=room.room_id if room else '') }}">후기 쓰기</a></p>
-{% for review in reviews %}
-  <article>
-    <h2><a href="{{ url_for('reviews.review_detail', review_id=review.review_id) }}">{{ review.title }}</a></h2>
-    {% if review.images %}<img width="150" src="{{ url_for('static', filename='room_uploads/' ~ review.images[0]) }}" alt="후기 사진">{% endif %}
-    <p>{{ '★' * review.rating }}{{ '☆' * (5 - review.rating) }} {{ review.rating }}.0 · {{ review.room_title }}</p>
-    <p>장점: {{ review.pros|truncate(60) }}</p>
-    {% if review.cons %}<p>단점: {{ review.cons|truncate(60) }}</p>{% endif %}
-    <p>{{ review.reviewer_id }} · 거주 {{ review.period_label }} · {{ review.created_at[:10] }}</p>
-  </article>
-{% else %}<p>아직 후기가 없어요.</p>{% endfor %}
-<nav aria-label="페이지">{% for n in range(1, page_count + 1) %}<a {% if n == page %}aria-current="page"{% endif %} href="{{ page_url(n) }}">{{ n }}</a> {% endfor %}</nav>
+{% block css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/reviews/review.css') }}">{% endblock %}
+{#
+  프론트엔드 디자인(ieumbang-Mary'sPart/ReviewList.html)을 옮긴 화면.
+  - 카드 6개(2열 × 3줄)씩 페이지를 나누고, 정렬은 서버가 한다. (?sort=new|score|helpful&page=N)
+  - ?room_id=… 로 들어오면 그 방의 입주 후기만 보여 준다. (방 상세 → '이 방 후기 보기')
+  - ?kind=room|handover 로 입주 후기 / 물려주기 후기를 거른다.
+#}
+{% block page %}
+<div class="ieum-scroll">
+<main class="wrap rv">
+  <div class="top">
+    <div>
+      <h1>거주 후기</h1>
+      {% if room %}
+        <p class="sub"><a class="room-link" href="{{ url_for('rooms.room_detail', room_id=room.room_id) }}">{{ room.title }}</a>의 후기
+          {% if average is not none %}· 평균 <b class="avg">★ {{ average }}</b>{% endif %} · {{ total }}개</p>
+      {% else %}
+        <p class="sub">살아본 이화인이 남긴 솔직한 후기예요 · {{ total }}개</p>
+      {% endif %}
+    </div>
+    <a class="btn-write" href="{{ url_for('reviews.register_review', room_id=room.room_id if room else None) }}">후기 쓰기</a>
+  </div>
+
+  <form class="tools" method="get" action="{{ url_for('reviews.review_list') }}">
+    {% if room %}
+      <a class="fchip" href="{{ url_for('reviews.review_list', sort=sort) }}">전체 후기</a>
+      <span class="fchip on">이 방 후기</span>
+      <input type="hidden" name="room_id" value="{{ room.room_id }}">
+    {% else %}
+      <a class="fchip{{ ' on' if not kind }}" href="{{ url_for('reviews.review_list', sort=sort) }}">전체</a>
+      {% for key, label in kinds.items() %}
+      <a class="fchip{{ ' on' if kind == key }}" href="{{ url_for('reviews.review_list', kind=key, sort=sort) }}">{{ label }}</a>
+      {% endfor %}
+      {% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
+    {% endif %}
+    <label class="sort">정렬
+      <select name="sort" onchange="this.form.submit()">
+        {% for key, label in sorts.items() %}<option value="{{ key }}" {% if key == sort %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    <noscript><button class="fchip" type="submit">적용</button></noscript>
+  </form>
+
+  {% if reviews %}
+  <section class="rgrid">
+    {% for review in reviews %}
+    <a class="rc" href="{{ url_for('reviews.review_detail', review_id=review.review_id) }}">
+      <div class="hd">
+        {% if review.kind == 'handover' %}{% set th = m.handover_thumb(review, review.handover) %}
+        {% else %}{% set th = m.thumb_url(review, review.room) %}{% endif %}
+        <div class="th" {% if th %}style="background-image:url('{{ th }}')"{% endif %}></div>
+        <div>
+          <div class="l1">{{ m.kind_tag(review) }}<span class="st">{{ m.stars(review.rating) }}</span><span class="sc">{{ review.rating }}.0</span></div>
+          <h3>{{ review.title }}</h3>
+          <div class="mt">{% if review.kind == 'handover' %}{{ m.handover_meta(review.handover, review.room) }}{% else %}{{ m.room_meta(review.room) }}{% endif %}</div>
+        </div>
+      </div>
+      <div class="pc">
+        <p><b>장점</b><span>{{ review.pros|truncate(70, True, '…') }}</span></p>
+        {% if review.cons %}<p><b class="bad">단점</b><span>{{ review.cons|truncate(70, True, '…') }}</span></p>{% endif %}
+      </div>
+      <div class="ft">{{ review.reviewer_id }}{% if review.period_label %} · 거주 {{ review.period_label }}{% endif %} · {{ review.created_at[:10]|replace('-', '.') }}
+        {% if review.helpful_count %}<span class="hc">👍 {{ review.helpful_count }}</span>{% endif %}</div>
+    </a>
+    {% endfor %}
+  </section>
+  {% else %}
+  <div class="empty">
+    <p>아직 후기가 없어요.</p>
+    <a class="btn-write" href="{{ url_for('reviews.register_review', room_id=room.room_id if room else None) }}">첫 후기 남기기</a>
+  </div>
+  {% endif %}
+
+  {% if page_count > 1 %}
+  <nav class="pg" aria-label="페이지">
+    <a href="{{ page_url(page - 1 if page > 1 else 1) }}" aria-label="이전 페이지">‹</a>
+    {% for n in range(1, page_count + 1) %}
+      <a href="{{ page_url(n) }}" {% if n == page %}class="on" aria-current="page"{% endif %}>{{ n }}</a>
+    {% endfor %}
+    <a href="{{ page_url(page + 1 if page < page_count else page_count) }}" aria-label="다음 페이지">›</a>
+  </nav>
+  {% endif %}
+</main>
+</div>
 {% endblock %}

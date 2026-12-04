@@ -1,27 +1,100 @@
 {% extends 'base.html' %}
+{% import 'handover/_macros.html' as m %}
 {% block title %}{{ handover.item }}{% endblock %}
-{% block content %}
-<a href="{{ url_for('handover.handover_list') }}">물려주기 목록</a>
-{% if message %}<p role="status" style="color:#1e6b46; font-weight:bold">{{ message }}</p>{% endif %}
-<h1>{{ handover.item }} [{{ handover.status_label }}]</h1>
-{% for name in handover.images %}<img width="220" src="{{ url_for('static', filename='room_uploads/' ~ name) }}" alt="{{ handover.item }} 사진 {{ loop.index }}">{% endfor %}
-<p>{{ '무료 나눔' if handover.price == 0 else '{:,}원'.format(handover.price) }} · {{ handover.condition_label }}</p>
-<p>물려주는 학생: {{ handover.owner_id }}{% if handover.available_until %} · {{ handover.available_until }}까지 전달 가능{% endif %}</p>
-{% if room %}
-  <p>물건이 있는 방: <a href="{{ url_for('rooms.room_detail', room_id=room.room_id) }}">{{ room.title }}</a> ({{ room.address }})</p>
-{% else %}
-  <p>물건이 있는 방: 삭제된 방이에요.</p>
-{% endif %}
-{% if handover.description %}<h2>설명</h2><p style="white-space: pre-line">{{ handover.description }}</p>{% endif %}
+{% block css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/handover/handover.css') }}">{% endblock %}
+{% set me = session.get('id') %}
+{% set is_owner = handover.owner_id == me %}
+{% set is_receiver = handover.receiver_id and handover.receiver_id == me %}
+{% block page %}
+<div class="ieum-scroll">
+<main class="hv detail">
+  <div class="crumb"><a href="{{ url_for('handover.handover_list') }}">물려주기</a> › 물건 상세</div>
+  {% if message %}<p class="hv-notice" role="status">{{ message }}</p>{% endif %}
+  {% if error %}<p class="hv-error" role="alert">{{ error }}</p>{% endif %}
 
-{% if handover.status == 'reserved' %}
-  <p>{% if handover.receiver_id == session.get('id') %}내가 받기로 한 물건이에요.{% else %}이미 예약된 물건이에요. (받는 학생: {{ handover.receiver_id }}){% endif %}</p>
-{% elif handover.owner_id == session.get('id') %}
-  <p>내가 등록한 물건이에요. 다른 학생의 신청을 기다리고 있어요.</p>
-{% else %}
-  <form action="{{ url_for('handover.claim_handover', handover_id=handover.handover_id) }}" method="post">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <button type="submit">받을게요</button>
-  </form>
-{% endif %}
+  <div class="hd-grid">
+    <!-- 사진 -->
+    <section class="gallery" aria-label="물건 사진">
+      {% if handover.images %}
+        <div class="main" id="main-photo" role="img" aria-label="{{ handover.item }} 사진"
+             style="background-image:url('{{ m.photo_url(handover.images[0]) }}')"></div>
+        {% if handover.images|length > 1 %}
+        <div class="thumbs">
+          {% for name in handover.images %}
+          <button type="button" class="{{ 'on' if loop.first }}" data-src="{{ m.photo_url(name) }}"
+                  style="background-image:url('{{ m.photo_url(name) }}')" aria-label="사진 {{ loop.index }} 보기"></button>
+          {% endfor %}
+        </div>
+        {% endif %}
+      {% else %}
+        <div class="main none">등록된 사진이 없어요</div>
+      {% endif %}
+    </section>
+
+    <!-- 정보 -->
+    <section class="hinfo">
+      <div class="l1">{{ m.status_tag(handover) }}<span class="tg pe">물려주기</span></div>
+      <h1>{{ handover.item }}</h1>
+      <div class="pr{{ ' free' if handover.price == 0 }}">{{ m.price(handover) }}</div>
+      <dl>
+        <dt>물건 상태</dt><dd>{{ handover.condition_label }}</dd>
+        <dt>물려주는 학생</dt><dd>{{ handover.owner_id }}{{ ' (나)' if is_owner }}</dd>
+        <dt>전달 가능</dt><dd>{{ m.until(handover) or '언제든 협의' }}</dd>
+        <dt>등록일</dt><dd>{{ (handover.created_at or '')[:10]|replace('-', '.') }}</dd>
+      </dl>
+
+      {% if handover.description %}
+      <h4>설명</h4>
+      <p class="desc">{{ handover.description }}</p>
+      {% endif %}
+
+      {% if room %}
+      <a class="hroom" href="{{ url_for('rooms.room_detail', room_id=room.room_id) }}">
+        <div class="th" {% if room.images %}style="background-image:url('{{ m.photo_url(room.images[0]) }}')"{% endif %}></div>
+        <div><small>물건이 있는 방</small><b>{{ room.title }}</b><span>{{ room.address }}</span></div>
+        <span class="go">›</span>
+      </a>
+      {% else %}
+      <div class="hroom"><div><small>물건이 있는 방</small><b>삭제된 방이에요</b></div></div>
+      {% endif %}
+
+      <div class="haction">
+        {% if handover.status == 'reserved' %}
+          {% if is_receiver %}
+            <div class="box mine"><b>내가 받기로 한 물건이에요.</b> {{ handover.owner_id }} 님과 전달 날짜를 맞춰 보세요.
+              <a class="hv-btn pe" href="{{ url_for('reviews.register_review', handover_id=handover.handover_id) }}">물려받은 후기 쓰기</a>
+            </div>
+          {% elif is_owner %}
+            <div class="box"><b>{{ handover.receiver_id }}</b> 님이 받기로 했어요.</div>
+          {% else %}
+            <button class="hv-btn" type="button" disabled>이미 예약된 물건이에요</button>
+          {% endif %}
+        {% elif is_owner %}
+          <div class="box">내가 등록한 물건이에요. 다른 학생의 신청을 기다리고 있어요.</div>
+        {% else %}
+          <form action="{{ url_for('handover.claim_handover', handover_id=handover.handover_id) }}" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="hv-btn" type="submit">받을게요</button>
+          </form>
+          <p class="msg">먼저 신청한 한 명에게만 예약돼요.</p>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+
+  <div class="hback"><a class="hv-btn line" href="{{ url_for('handover.handover_list') }}">‹ 목록으로</a></div>
+</main>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // 작은 사진을 누르면 큰 사진을 바꾼다.
+  document.querySelectorAll('.gallery .thumbs button').forEach(function (btn, _, all) {
+    btn.addEventListener('click', function () {
+      document.getElementById('main-photo').style.backgroundImage = "url('" + btn.dataset.src + "')";
+      all.forEach(function (b) { b.classList.toggle('on', b === btn); });
+    });
+  });
+</script>
 {% endblock %}

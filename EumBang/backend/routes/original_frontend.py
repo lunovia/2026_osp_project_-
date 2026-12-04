@@ -11,7 +11,7 @@ from html import escape
 from pathlib import Path
 from urllib.parse import quote
 
-from flask import Blueprint, Response, abort, current_app, redirect, request, send_from_directory, session
+from flask import Blueprint, Response, abort, current_app, redirect, render_template, request, send_from_directory, session
 from werkzeug.datastructures import MultiDict
 from werkzeug.exceptions import HTTPException
 
@@ -43,6 +43,14 @@ def render_original(page, payload=None, status=200):
     elif page == 'drafts':
         source = source.replace("'ieumbang_drafts'", json.dumps('eumbang_room_drafts:' + session.get('id', '')))
         source = source.replace("return JSON.parse(localStorage.getItem(K)||'[]')", "return JSON.parse(localStorage.getItem(K)||'[]').map(window.originalDraft)")
+    # Share A's current server-rendered navigation without modifying source files.
+    source = source.replace('<div id="ieum-header"></div>', '')
+    source = re.sub(r'<script src="(?:../)?ieumbang/common\.js"></script>|<script src="common\.js"></script>',
+                    '<script src="/static/js/common.js"></script>', source)
+    source = re.sub(r'href="(?:../ieumbang/)?common\.css"',
+                    'href="/static/css/common.css"', source)
+    header = render_template('_header.html')
+    source = re.sub(r'<body\b[^>]*>', lambda match: match[0] + header, source, count=1)
     data = dict(page=page, user={'id': session.get('id'), 'nick': session.get('nickname')},
                 auth_csrf=session.setdefault('auth_csrf', secrets.token_urlsafe(32)),
                 kakao_key=current_app.config.get('KAKAO_MAP_JS_KEY', ''), **(payload or {}))
@@ -125,6 +133,14 @@ def register_original_frontend(app, room_factory, user_factory, review_factory, 
     @bp.get('/frontend/<path:filename>')
     def frontend_file(filename):
         page = next((key for key, value in PAGES.items() if value == filename), None)
+        canonical = {'login': '/login', 'signup': '/signup', 'reviews': '/reviews/',
+                     'review-post': '/reviews/register', 'review-detail': '/reviews/'}
+        if page in canonical:
+            target = canonical[page]
+            if page == 'review-detail':
+                target += quote(request.args.get('id', ''), safe='')
+            query = request.query_string.decode('utf-8', errors='replace')
+            return redirect(target + ('?' + query if query else ''))
         if page:
             return page_response(page)
         if filename in {'index.html', 'files/find.html'}:
@@ -151,10 +167,9 @@ def register_original_frontend(app, room_factory, user_factory, review_factory, 
     def original_pages():
         if request.method != 'GET' or request.args.get('format') == 'json':
             return None
-        page = {'login': 'login', 'signup': 'signup', 'rooms.home': 'home',
-                'rooms.room_list': 'map', 'rooms.register_room': 'post', 'rooms.room_detail': 'detail',
-                'rooms.drafts': 'drafts', 'reviews.review_list': 'reviews',
-                'reviews.register_review': 'review-post', 'reviews.review_detail': 'review-detail'}.get(request.endpoint)
+        page = {'rooms.home': 'home', 'rooms.room_list': 'map',
+                'rooms.register_room': 'post', 'rooms.room_detail': 'detail',
+                'rooms.drafts': 'drafts'}.get(request.endpoint)
         if page:
             if page in {'login', 'signup'} and session.get('id'):
                 return redirect('/rooms/home')

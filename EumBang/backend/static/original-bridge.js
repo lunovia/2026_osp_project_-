@@ -35,72 +35,6 @@
     return wrap;
   }
   if(C.error){message(C.error);}
-  if(C.page==='login'){
-    if(!Auth.session()&&document.body.dataset.state==='done')document.body.dataset.state='default';
-    q('#uid').value='';q('#pw').value='';
-    const next=new URLSearchParams(location.search).get('next');
-    if(next&&next.startsWith('/')&&!next.startsWith('//')&&!next.includes('\\'))q('.done-btn-white').href=next;
-  }
-  if(C.page==='signup'){
-    // Keep the original stages and use A's real code issuance/verification.
-    let sentEmail='',verifiedEmail=C.verified_email||'',timer=null,expiresAt=0,sending=false,verifying=false,joining=false;
-    const email=q('#email'),code=q('#code'),timerEl=q('#timer');
-    const status=msg=>text('.card-email .card-sub.v-email',msg);
-    const go=view=>{document.body.dataset.view=view;};
-    const showVerified=value=>{verifiedEmail=value;text('#verified-email',value);text('#account-email',value);};
-    function tick(){
-      const remain=Math.max(0,Math.ceil((expiresAt-Date.now())/1000));
-      timerEl.textContent=String(Math.floor(remain/60)).padStart(2,'0')+':'+String(remain%60).padStart(2,'0');
-      if(!remain)clearInterval(timer);
-    }
-    timerEl.textContent='03:00';
-    async function sendCode(event){
-      if(event)event.preventDefault();if(sending)return;
-      const value=(document.body.dataset.view==='email-error'?sentEmail:email.value).trim().toLowerCase();
-      sending=true;q('#send-code').disabled=true;
-      const result=await Auth.sendCode(value);
-      sending=false;q('#send-code').disabled=false;go('email');
-      if(!result.ok){status(result.error);return;}
-      sentEmail=result.email;verifiedEmail='';email.value=sentEmail;
-      text('.card-email .card-sub.v-email-error',sentEmail+' 로 발송된 번호를 입력해 주세요.');
-      status(result.dev_mode?'개발 모드: 메일 대신 서버 터미널에 인증번호를 출력했어요.':'인증번호를 보냈어요. 메일함(스팸함 포함)을 확인해 주세요.');
-      q('#send-code').textContent='다시 받기';code.value='';code.focus();
-      clearInterval(timer);expiresAt=Date.now()+result.expires_in*1000;tick();timer=setInterval(tick,1000);
-    }
-    q('#send-code').onclick=sendCode;q('#resend').onclick=sendCode;
-    email.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();sendCode();}});
-    async function verify(){
-      if(verifying)return;if(!sentEmail){status('먼저 학교 이메일로 인증번호를 받아 주세요.');return;}
-      verifying=true;q('#verify').disabled=true;const result=await Auth.verifyCode(sentEmail,code.value);
-      verifying=false;q('#verify').disabled=false;
-      if(!result.ok){
-        const error=q('.field-error.v-email-error');const icon=q('i',error);
-        error.replaceChildren(icon,document.createTextNode(result.error));go('email-error');code.focus();return;
-      }
-      clearInterval(timer);showVerified(result.email);go('verified');
-    }
-    q('#verify').onclick=verify;code.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();verify();}});
-    q('#to-account').onclick=()=>{if(verifiedEmail){go('account');q('#uid').focus();}};
-    if(verifiedEmail){email.value=verifiedEmail;showVerified(verifiedEmail);go('verified');}
-    q('#account-form').addEventListener('submit',async event=>{
-      event.preventDefault();if(joining)return;text('#form-error','');
-      if(!q('#agree').checked)return text('#form-error','이용약관 및 개인정보 수집·이용에 동의해 주세요.');
-      joining=true;q('.btn-join').disabled=true;
-      const result=await Auth.signup({id:q('#uid').value,nick:q('#nick').value,pw:q('#pw').value,
-        pw2:q('#pw2').value,tel:q('#tel').value,email:verifiedEmail,agree:q('#agree').checked,
-        purpose:q('input[name=purpose]:checked').value});
-      joining=false;q('.btn-join').disabled=false;
-      if(!result.ok){
-        if(result.field==='email'){go('email');status(result.error);return;}
-        text('#form-error',result.error);
-        const id=({id:'uid',nickname:'nick',phone:'tel',pw:'pw',pw_confirm:'pw2'})[result.field];
-        all('#account-form .input').forEach(e=>e.classList.remove('err'));
-        if(id){q('#'+id).classList.add('err');q('#'+id).focus();}return;
-      }
-      go('done');
-    });
-    addEventListener('pagehide',()=>clearInterval(timer));
-  }
   if(C.page==='home'){
     const grid=q('#homeGrid');grid.replaceChildren();
     (C.rooms||[]).slice(0,4).forEach(r=>{
@@ -234,66 +168,6 @@
   if(C.page==='inbox'){
     q('#list').append(node('div','ib-empty','문의·방문 요청 서버 기능은 아직 준비 중이에요.'));
     all('.ib-tabs button').forEach(b=>b.onclick=()=>all('.ib-tabs button').forEach(x=>x.classList.toggle('on',x===b)));
-  }
-  if(C.page.startsWith('review'))bindReviews();
-  function bindReviews(){
-    const stars=n=>'★'.repeat(n)+'☆'.repeat(5-n);
-    if(C.page==='reviews'){
-      const grid=q('#rgrid');let filter='all',page=1;
-      function draw(){
-        const items=(C.reviews||[]).filter(()=>filter!=='give').slice();
-        if(q('#sort').value==='score')items.sort((a,b)=>b.rating-a.rating);
-        grid.replaceChildren();items.slice((page-1)*6,page*6).forEach(r=>{
-          const card=node('article','rc');card.dataset.type='in';card.dataset.score=r.rating;card.tabIndex=0;
-          card.innerHTML='<div class="hd"><div class="th"></div><div><div class="l1"><span class="tg">입주 후기</span><span class="st"></span><span class="sc"></span></div><h3></h3><div class="mt"></div></div></div><div class="pc"><p><b>장점</b></p><p><b class="bad">단점</b></p></div><div class="ft"></div>';
-          photo(q('.th',card),r.images[0]);text('.st',stars(r.rating),card);text('.sc',r.rating.toFixed(1),card);text('h3',r.title,card);
-          const room=(C.rooms||[]).find(x=>x.room_id===r.room_id);text('.mt',room?room.title+' · '+money(room):'방 정보 없음',card);
-          const p=all('.pc p',card);p[0].append(document.createTextNode(r.pros));p[1].append(document.createTextNode(r.cons));
-          text('.ft',r.reviewer_id+' · '+r.period_label+' · '+(r.created_at||'').slice(0,10),card);
-          const go=()=>location.href='/frontend/ieumbang-Mary%27sPart/Reviewdetails.html?id='+r.review_id;card.onclick=go;card.onkeydown=e=>{if(e.key==='Enter')go();};grid.append(card);
-        });
-        const pg=q('#pg');pg.replaceChildren();for(let n=1;n<=Math.max(1,Math.ceil(items.length/6));n++){const b=node('button',page===n?'on':'',n);b.onclick=()=>{page=n;draw();};pg.append(b);}refit();
-      }
-      all('.fchip').forEach(b=>b.onclick=()=>{filter=b.dataset.f;page=1;all('.fchip').forEach(x=>x.classList.toggle('on',x===b));draw();});q('#sort').onchange=()=>{page=1;draw();};
-      q('.btn-write').href='/frontend/ieumbang-Mary%27sPart/ReviewWritingpg.html'+(new URLSearchParams(location.search).get('room_id')?'?room_id='+encodeURIComponent(new URLSearchParams(location.search).get('room_id')):'');draw();
-    }
-    if(C.page==='review-detail'&&C.review){
-      const r=C.review;text('h1',r.title);text('.by',r.reviewer_id+' · '+r.period_label+' · '+(r.created_at||'').slice(0,10));text('.stl',stars(r.rating));text('.sc',r.rating.toFixed(1));
-      const room=q('.room');if(C.room){photo(q('.th',room),C.room.images[0]);text('b',C.room.title,room);text('div span',loc(C.room)+' · '+money(C.room),room);room.onclick=()=>location.href=detail(C.room.room_id);}else room.hidden=true;
-      ['light','noise','safety','accuracy'].forEach((key,i)=>{const e=all('.ig>div')[i],v=r.ratings[key];text('b',v??'—',e);text('s',v?stars(v):'—',e);});
-      const tx=all('.tx');tx[0].textContent=r.pros;tx[1].textContent=r.cons;const ph=q('.ph3');ph.replaceChildren(...r.images.map(name=>{const e=node('div');photo(e,name);return e;}));
-      q('.dact>button').onclick=()=>location.href=reviews(r.room_id);
-      all('.dact .r button').forEach(e=>e.onclick=()=>message('후기 수정·삭제 서버 기능은 아직 준비 중이에요.'));
-      text('#hn','0');q('#hp').onclick=()=>message('도움이 됐어요 서버 기능은 아직 준비 중이에요.');
-    }
-    if(C.page==='review-post'){
-      all('.write-image-card').forEach(e=>e.remove());let selected=C.selected_room||'',files=[],urls=[],pros='',cons='',tab='pros';
-      const field=q('#review-location'),options=node('datalist');options.id='actual-review-rooms';
-      C.rooms.forEach(r=>{const o=node('option');o.value=r.title+' · '+r.room_id.slice(0,8);o.dataset.id=r.room_id;options.append(o);});field.setAttribute('list',options.id);field.after(options);
-      const initial=C.rooms.find(r=>r.room_id===selected);if(initial)field.value=initial.title+' · '+initial.room_id.slice(0,8);
-      if(!C.rooms.length){field.placeholder='후기를 남길 수 있는 방이 아직 없어요';q('.write-submit').disabled=true;}
-      field.onchange=()=>{selected=Array.from(options.children).find(o=>o.value===field.value)?.dataset.id||'';};
-      const area=q('.review-content');all('.write-tab').forEach((b,i)=>b.onclick=()=>{if(tab==='pros')pros=area.value;else cons=area.value;tab=i?'cons':'pros';area.value=i?cons:pros;});
-      const inp=q('.photo-btn input');inp.multiple=true;inp.onchange=()=>{
-        const chosen=Array.from(inp.files);inp.value='';if(files.length+chosen.length>5)return message('사진은 최대 5장이에요.');files.push(...chosen);draw();
-      };
-      function draw(){const box=q('.write-photo-list');box.replaceChildren();urls.forEach(URL.revokeObjectURL);urls=[];files.forEach((file,i)=>{const card=node('div','write-image-card'),img=node('img'),remove=node('button','image-delete','×');img.src=URL.createObjectURL(file);urls.push(img.src);remove.onclick=()=>{files.splice(i,1);draw();};card.append(img,remove);box.append(card);});refit();}
-      q('.video-btn').addEventListener('click',e=>{e.preventDefault();message('영상 업로드 서버 기능은 아직 준비 중이에요. 사진을 이용해 주세요.');});
-      q('.write-back').onclick=()=>location.href=reviews(selected);all('.write-management button').forEach(b=>b.onclick=()=>message('후기 수정·삭제 서버 기능은 아직 준비 중이에요.'));
-      let busy=false;q('.write-submit').onclick=async()=>{
-        if(busy)return;if(tab==='pros')pros=area.value;else cons=area.value;
-        if(!selected)return message('방 위치 입력란에서 등록된 방을 선택해 주세요.');
-        if(!q('#review-title').value.trim()||!pros.trim())return message('제목과 장점을 입력해 주세요.');
-        // Missing backend metadata is collected in native prompts, leaving the
-        // team's page hierarchy/styles untouched. No scores are invented.
-        const periodText=prompt('거주 기간을 입력해 주세요: 6개월 미만 / 6개월~1년 / 1년~2년 / 2년 이상');if(periodText===null)return;
-        const period=({'6개월미만':'lt6m','6개월~1년':'6m_1y','1년~2년':'1y_2y','2년이상':'gt2y'})[periodText.replace(/\s/g,'')];
-        if(!period)return message('거주 기간을 안내된 네 가지 중에서 입력해 주세요.');
-        const form=tokens();form.set('room_id',selected);form.set('title',q('#review-title').value);form.set('pros',pros);form.set('cons',cons);form.set('period',period);form.set('rating',q('input[name=rating]:checked').value);
-        for(const [key,label] of [['light','채광'],['noise','방음'],['safety','보안'],['accuracy','설명과 일치']]){const score=prompt(label+' 점수 (1~5)');if(score===null)return;form.set(key,score);}
-        files.forEach(f=>form.append('pictures',f));busy=true;try{const result=await submit('/reviews/register',form);location.href='/frontend/ieumbang-Mary%27sPart/Reviewdetails.html?id='+result.review_id;}catch(e){message(e.message);busy=false;}
-      };
-    }
   }
   refit();
 })();

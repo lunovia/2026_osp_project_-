@@ -1,3 +1,30 @@
+Current verification: 2026-12-05, codex/finalize-pr10
+Integrated with origin/main 2b797c2 (PRs #9, #11-15).
+- Fresh Python 3.14 environment installed successfully; dependencies frozen in requirements.lock.txt.
+- 117 Python tests and 3 Node map lifecycle tests; all external socket connections blocked in Python suite.
+- Two separate sessions: verified signup/login, room/photo creation, review editing,
+  owner authorization, handover registration/reservation, photo delivery after app restart,
+  read-only backup with checksum verification. All writes in isolated memory only.
+- A's latest auth/recovery, review/handover templates, services, CSS and shared JS
+  match main. Shared header extracted without changing its markup. Old static links redirect
+  to A's current auth/review screens. Removed superseded source auth/review UI handlers.
+- Original frontend and EwhaMarket files match main byte-for-byte.
+- Prior room backend templates/assets preserved, normal room screens use original frontend.
+- SMTP ports fixed; SSL success, STARTTLS fallback and failed authentication tested without mail.
+- Browser temporary demo: login, room list/detail/photo, shared menu, review and handover list,
+  original room form and map view switching checked. Header initialization order corrected.
+- Actual Kakao tile rendering at the new test origin was not confirmed; offline lifecycle tests pass.
+- EwhaMarket: eight existing GET pages/assets returned 200 with an injected empty database,
+  with networking forbidden. No EwhaMarket code or real market data changed.
+- Real Firebase read only: 1 user, 1 room, 1 review, 0 handovers at audit time.
+  Private snapshot outside repository saved; two referenced photo files could not be found
+  in local user/temp folders, so its manifest correctly reports an incomplete photo backup.
+- Real SMTP test email NOT SENT: no sender account configuration present. Recipient authorized
+  separately by the user. Inbox delivery remains a manual confirmation after sender setup.
+- No Firebase records/rules changed; credentials/stash untouched. No public deployment claimed.
+
+Historical results (superseded where behavior changed):
+
 Current verification: 2026-12-02, codex/integrate-original-ui-email
 Integrated on top of main 852fa13 (including teammate A's PR #9):
 - 94 Python tests passed; 3 offline Kakao lifecycle tests passed.
