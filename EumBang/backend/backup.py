@@ -7,7 +7,7 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
-NODES = ('users', 'rooms', 'reviews', 'handovers')
+NODES = ('users', 'rooms', 'reviews', 'handovers', 'inquiries')
 
 
 def digest(data):

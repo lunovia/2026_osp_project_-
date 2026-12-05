@@ -73,6 +73,7 @@
     if(!C.handovers.length)gp.append(node('div','gi','아직 등록된 물건이 없어요.'));
     q('#goAsk').onclick=()=>location.href='/frontend/files/inquiry.html?id='+r.room_id+'&mode=ask';
     q('#goVisit').onclick=()=>location.href='/frontend/files/inquiry.html?id='+r.room_id+'&mode=visit';
+    if(r.owner_id===C.user.id){[q('#goAsk'),q('#goVisit')].forEach(b=>{b.disabled=true;b.title='내가 등록한 방에는 문의할 수 없어요.';});}
     q('.sq-b').onclick=()=>location.href='/frontend/ieumbang/map.html?view=map&room_id='+r.room_id;
     const files=r.images,main=q('#gm'),gt=q('#gt');let cur=0;
     const draw=()=>{
@@ -158,16 +159,46 @@
   }
   if(C.page==='inquiry'&&C.room){
     const r=C.room;text('#sT',r.title);text('#sL',loc(r));text('#sP',money(r));text('#sW',r.owner_id);photo(q('#sPh'),r.images[0]);
-    const choices=['채광은 어떤가요?','방음은 괜찮나요?','수압·온수는 잘 나오나요?','관리비는 실제로 얼마나 나오나요?','밤길은 안전한가요?','곰팡이·결로는 없나요?','물려주는 물건은 아직 남아 있나요?','입주 시기를 조정할 수 있나요?'];
-    [[q('#qs'),choices,false],[q('#vt'),['오전 (9–12시)','오후 (12–18시)','저녁 (18–21시)'],true]].forEach(([box,items,single])=>items.forEach(t=>{const b=node('button','chip',t);b.onclick=()=>{if(single)all('.chip',box).forEach(x=>x.classList.remove('on'));b.classList.toggle('on');};box.append(b);}));
-    const mode=m=>{all('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));q('#secAsk').hidden=m==='visit';q('#secVisit').hidden=m!=='visit';refit();};
+    [[q('#qs'),C.questions,false],[q('#vt'),C.time_slots,true]].forEach(([box,items,single])=>items.forEach(t=>{const b=node('button','chip',t);b.type='button';b.onclick=()=>{if(single)all('.chip',box).forEach(x=>x.classList.remove('on'));b.classList.toggle('on');};box.append(b);}));
+    let kind='ask',busy=false;
+    q('#vd').min=C.min_date;q('#vd').max=C.max_date;
+    const mode=m=>{kind=m==='visit'?'visit':'ask';all('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===kind));q('#secAsk').hidden=kind==='visit';q('#secVisit').hidden=kind!=='visit';text('h1',kind==='visit'?'방문 약속 잡기':'살던 학생에게 문의하기');text('#send',kind==='visit'?'방문 요청 보내기':'문의 보내기');text('#err','');refit();};
     all('.seg button').forEach(b=>b.onclick=()=>mode(b.dataset.m));mode(new URLSearchParams(location.search).get('mode')||'ask');
     q('#back').onclick=()=>location.href=detail(r.room_id);
-    q('#send').onclick=()=>text('#err','문의·방문 요청 서버 기능은 아직 준비 중이에요. 요청이 전송되지 않았어요.');
+    q('#send').onclick=async()=>{
+      if(busy)return;busy=true;q('#send').disabled=true;text('#err','');
+      const f=tokens();f.set('room_id',r.room_id);f.set('type',kind);f.set('request_id',C.request_id);f.set('msg',q('#msg').value);
+      all('#qs .chip.on').forEach(b=>f.append('questions',b.textContent));f.set('date',q('#vd').value);f.set('time',q('#vt .chip.on')?.textContent||'');
+      try{const result=await submit('/inquiries/',f);location.href=result.redirect;}
+      catch(e){text('#err',e.message);busy=false;q('#send').disabled=false;}
+    };
   }
   if(C.page==='inbox'){
-    q('#list').append(node('div','ib-empty','문의·방문 요청 서버 기능은 아직 준비 중이에요.'));
-    all('.ib-tabs button').forEach(b=>b.onclick=()=>all('.ib-tabs button').forEach(x=>x.classList.toggle('on',x===b)));
+    let items=C.inquiries||[],tab=new URLSearchParams(location.search).get('tab')==='recv'?'recv':'sent';
+    const box=q('#list');q('#note').hidden=true;
+    const stamp=value=>{const d=new Date(value);return Number.isNaN(d.getTime())?'':d.toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});};
+    function drawInbox(){
+      all('.ib-tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));box.replaceChildren();
+      const mine=items.filter(x=>(tab==='sent'?x.sender_id:x.owner_id)===C.user.id);
+      if(!mine.length)box.append(node('div','ib-empty',tab==='sent'?'보낸 문의가 없어요. 방 상세에서 문의를 보내 보세요.':'받은 문의가 없어요.'));
+      mine.forEach(x=>{
+        const card=node('div','ib-item'),head=node('div','h'),label=node('span','tg'+(x.type==='visit'?' pe':''),x.type==='visit'?'방문 요청':'문의');
+        const title=node('h3'),link=node('a','',x.room_title);link.href=detail(x.room_id);title.append(link,document.createTextNode(' · '+(tab==='sent'?x.owner_id+' 님에게':x.sender_id+' 님이 보냄')));
+        head.append(label,title,node('span','when',stamp(x.created_at)));card.append(head);
+        const list=node('ul');(x.type==='visit'?['희망 날짜: '+x.date,'희망 시간대: '+x.time,'요청 상태이며, 방문 확정은 소유자 답변을 확인해 주세요.']:x.questions).forEach(t=>list.append(node('li','',t)));card.append(list);
+        if(x.msg)card.append(node('div','msg',x.msg));
+        if(x.reply){const reply=node('div','rep');reply.append(node('b','','답변'),document.createTextNode(' · '+x.owner_id+' · '+stamp(x.replied_at)),node('br'),document.createTextNode(x.reply));card.append(reply);}
+        else if(tab==='recv'){
+          const form=node('div','rf'),input=node('input'),button=node('button','btn pri','답변 보내기'),error=node('div','err');input.placeholder='답변을 입력해 주세요';input.maxLength=1000;input.setAttribute('aria-label','답변');button.type='button';
+          button.onclick=async()=>{if(button.disabled)return;button.disabled=true;error.textContent='';const f=tokens();f.set('reply',input.value);
+            try{await submit('/inquiries/'+x.inquiry_id+'/reply',f);const response=await fetch('/inquiries/?format=json',{credentials:'same-origin',cache:'no-store'});const data=await response.json();if(!response.ok)throw new Error(data.error||'답변을 다시 불러오지 못했어요.');items=data.inquiries;drawInbox();}
+            catch(e){error.textContent=e.message;button.disabled=false;}};
+          form.append(input,button);card.append(form,error);
+        }else card.append(node('div','msg','아직 답변이 없어요.'));
+        box.append(card);
+      });refit();
+    }
+    all('.ib-tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;drawInbox();});drawInbox();
   }
   refit();
 })();

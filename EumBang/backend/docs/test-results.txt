@@ -1,3 +1,19 @@
+Inquiry/visit implementation: 2026-12-05
+- Added inquiries routes/service; original inquiry.html and inbox.html are unchanged.
+- Shared header exposes the inbox; legacy source links reach authenticated server pages.
+- Server owns room/sender/recipient identity, validates questions/message/date/time,
+  rejects own-room requests, enforces CSRF and participant-only record access.
+- Deterministic request IDs make retries idempotent. Owner-only replies cannot overwrite
+  an existing reply; Firebase ETags detect concurrent reply changes. Mutable Pyrebase
+  paths and Firebase omission of empty question lists have regression coverage.
+- New node: inquiries. Backup includes it. No real Firebase data/rules changed.
+- 132 Python tests passed with all external socket connections forbidden; 4 map tests passed.
+- Browser demo: student sent a question and visit request, owner received both and replied,
+  student signed in again and saw both replies. Uses temporary isolated demo data only.
+- Visit requests are pending until the students agree through the reply, not automatic
+  appointment bookings. No email/SMS/push, realtime chat or reply editing introduced.
+- A's services/auth/review/handover source and the original frontend/EwhaMarket preserved.
+
 Map startup verification: 2026-12-05
 - The suggested preview on 5068 omitted KAKAO_MAP_JS_KEY; demo startup now reads
   the existing literal frontend JavaScript key when no environment override is set.

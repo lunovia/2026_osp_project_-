@@ -69,8 +69,8 @@ pages use the source adapter.
 
 Room photos, owner ratings, recommendations and draft fields connect to real server
 records. The map uses actual filtered room coordinates; walking times are owner
-input, not calculated routes. Unverified safety routes, inquiry/visit requests and
-room editing/closing remain outside the implemented scope. A's room/handover reviews,
+input, not calculated routes. Unverified safety routes and room editing/closing remain outside the implemented scope.
+Questions and visit requests now use the original inquiry/inbox screens with server storage. A's room/handover reviews,
 review editing/deletion/helpful votes, email verification and account recovery are
 preserved. No video upload is advertised.
 
@@ -125,6 +125,30 @@ web origin, choose a persistent upload disk and keep private backups on another 
 A test request accepted by SMTP is not proof of inbox delivery. The local preview
 intentionally uses temporary data and never sends real mail.
 
+## Questions and visit requests
+
+The room detail buttons open the original inquiry design. `/inquiries/new?room_id=…`
+lets a signed-in student select questions or a visit date/time; `/inquiries/` shows
+sent/received requests and owner replies. The shared header includes `문의함`.
+Original `/frontend/files/inquiry.html` and `inbox.html` links still work.
+
+Records live in the new `inquiries` node, with server-derived sender/owner IDs,
+room ID/title snapshot, request type, questions or visit slot, message, reply and UTC
+timestamps. Existing A nodes and EwhaMarket nodes are unchanged. No Firebase rules
+are changed by this implementation; use the existing server-side credentials.
+Only the sender and room owner can read a record, and only that owner can reply.
+CSRF, field limits, future visit dates (Seoul time, tomorrow through one year),
+idempotent sends and conditional replies prevent invalid or duplicate writes.
+An existing reply cannot be overwritten. Server errors are shown rather than
+claiming a request was sent. Browser localStorage is not used for these records.
+
+A visit request starts as `pending`; an owner reply changes it to `replied`.
+This is **not automatic appointment confirmation**: the two students agree on the
+visit through the reply. No email/SMS/push notification is sent. Inbox refresh
+retrieves current server records; there is no realtime chat or reply editing.
+The demo uses its isolated temporary database; the real Firebase was not changed
+during implementation. The backup tool now includes `inquiries` as well.
+
 ## Fresh setup and private backups
 
 Use Python 3.14 (verified) and run these commands from the repository root:
@@ -159,7 +183,7 @@ For example, after setting `ROOM_UPLOAD_FOLDER` to your external photo folder:
 
 The output must be a **new directory outside this repository**. It contains private
 `database.json`, all upload files, and a SHA-256 manifest. File permissions are private.
-The tool only reads `users`, `rooms`, `reviews`, `handovers`; it never changes Firebase
+The tool only reads `users`, `rooms`, `reviews`, `handovers`, `inquiries`; it never changes Firebase
 or includes EwhaMarket data. Temporary verification/reset codes and service keys
 are excluded. Missing photos produce an incomplete manifest and exit status 2.
 Pause uploads/edits while taking a backup: separate Firebase reads are not a database
@@ -223,6 +247,7 @@ python EumBang/backend/app.py
 | `/rooms/<방 id>` | 방 상세 (사진, 정보, 후기·물려주기 링크) | B |
 | `/reviews/` | 거주 후기 목록 · 상세 · 쓰기 | A |
 | `/handover/` | 물려주기 목록 · 상세 · 등록 · 받을게요 신청 | A |
+| `/inquiries/`, `/inquiries/new?room_id=…` | 문의·방문 요청 보내기 · 받은 문의 답변 | B |
 
 모든 화면은 같은 로그인 세션과 공통 메뉴를 써요. 방 화면은 원본 frontend 디자인에 서버 데이터를 연결하고, 회원·계정 찾기·후기·물려주기는 A의 최신 템플릿을 써요. 원본 frontend 파일은 바꾸지 않았어요. 파일을 직접 열면 예전 정적 데모가 나와요.
 
@@ -279,6 +304,6 @@ python -m unittest discover -s tests -v
 
 - 실제 Firebase·브라우저에서 최종 확인, 카카오 지도 키 설정 확인
 - 배포와 사진 백업 일정
-- 문의·방문 신청, 방 수정·마감 기능 (합의한 범위에 들어가면 따로 진행)
+- 방 수정·마감 기능 (합의한 범위에 들어가면 따로 진행)
 - 실제 발신 계정 설정과 수신 확인, 실행 주소의 카카오 허용 도메인 확인
 - 방·후기 사진 원본을 찾고 외부 저장 폴더와 DB를 함께 백업하기 (위 도구 참고)

@@ -10,12 +10,14 @@ from routes.auth import register_auth_routes
 from routes.handover import create_handover_blueprint
 from routes.reviews import create_review_blueprint
 from routes.rooms import create_room_blueprint
+from routes.inquiries import create_inquiry_blueprint
 from routes.original_frontend import register_original_frontend
 from routes.account_recovery import register_recovery_routes
 from services.email_verification import EmailVerificationService, make_sender, make_text_sender
 from services.handover_service import HandoverService
 from services.review_service import ReviewService
 from services.room_service import RoomService
+from services.inquiry_service import InquiryService
 from services.user_service import UserService
 
 
@@ -46,7 +48,7 @@ def _firebase_verification_service():
 
 def create_app(service_factory=None, user_service_factory=None, review_service_factory=None,
                handover_service_factory=None, verification_service_factory=None, email_sender=None,
-               text_sender=None):
+               text_sender=None, inquiry_service_factory=None):
     """Build the room backend, allowing tests to inject an in-memory service."""
     app = Flask(
         __name__,
@@ -88,6 +90,8 @@ def create_app(service_factory=None, user_service_factory=None, review_service_f
                              text_sender or make_text_sender(logger=app.logger))
     app.register_blueprint(create_review_blueprint(review_factory, room_factory, handover_factory))
     app.register_blueprint(create_handover_blueprint(handover_factory, room_factory))
+    app.register_blueprint(create_inquiry_blueprint(
+        inquiry_service_factory or (lambda: InquiryService(room_factory().db)), room_factory))
     register_original_frontend(app, room_factory, user_service_factory or _firebase_user_service,
                                review_factory, handover_factory)
 

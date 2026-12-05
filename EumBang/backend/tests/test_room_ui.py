@@ -90,10 +90,10 @@ class RoomUIIntegrationTests(unittest.TestCase):
         for path, key in [('/rooms/home','home'), ('/rooms/','map'),
                           ('/rooms/register','post'), ('/rooms/'+room,'detail'),
                           ('/rooms/drafts','drafts'),
-                          ('/frontend/files/inquiry.html?id='+room,'inquiry'),
+                          ('/frontend/files/inquiry.html?id='+self.room(owner='other'),'inquiry'),
                           ('/frontend/files/inbox.html','inbox')]:
             with self.subTest(page=key):
-                page = self.client.get(path)
+                page = self.client.get(path, follow_redirects=True)
                 self.assertEqual(page.status_code, 200)
                 self.assertEqual(Structure(re.sub(r'<div class="ieum-hd-wrap">.*?</header>\s*</div>', '', page.text, flags=re.S)).tags,
                                  Structure((FRONTEND/PAGES[key]).read_text().replace('<div id="ieum-header"></div>', '').replace('../ieumbang/common.css', '/static/css/common.css').replace('href="common.css"', 'href="/static/css/common.css"')).tags)

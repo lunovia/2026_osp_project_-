@@ -12,7 +12,7 @@
       <div class="ieum-user">
         {% if session.get('id') %}
           <span><b>{{ session.get('nickname', session.get('id')) }}</b> 님</span>
-          {# 문의함: 문의 기능 백엔드가 생기면 여기에 링크 추가 #}
+          <a class="ieum-logout" href="{{ url_for('inquiries.inbox') }}">문의함</a>
           <a class="ieum-logout" href="{{ url_for('logout') }}">로그아웃</a>
         {% else %}
           <a class="ieum-logout" href="{{ url_for('login') }}">로그인</a>

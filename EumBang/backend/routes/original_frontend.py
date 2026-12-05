@@ -133,6 +133,12 @@ def register_original_frontend(app, room_factory, user_factory, review_factory, 
     @bp.get('/frontend/<path:filename>')
     def frontend_file(filename):
         page = next((key for key, value in PAGES.items() if value == filename), None)
+        if page == 'inquiry':
+            from urllib.parse import urlencode
+            return redirect('/inquiries/new?' + urlencode(dict(
+                room_id=request.args.get('id', ''), mode=request.args.get('mode', 'ask'))))
+        if page == 'inbox':
+            return redirect('/inquiries/' + ('?tab=recv' if request.args.get('tab') == 'recv' else ''))
         canonical = {'login': '/login', 'signup': '/signup', 'reviews': '/reviews/',
                      'review-post': '/reviews/register', 'review-detail': '/reviews/'}
         if page in canonical:
