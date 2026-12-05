@@ -8,10 +8,10 @@ import math
 import uuid
 from datetime import datetime, timezone
 
-from services.room_service import ValidationError, integer, text_field, valid_room_id
+from services.room_service import ValidationError, integer, text_field, valid_room_id, room_revision
 
 CONDITIONS = {'like_new': '새것 같아요', 'good': '사용감이 조금 있어요', 'worn': '사용감이 많아요'}
-STATUSES = {'available': '나눔 중', 'reserved': '예약됨'}
+STATUSES = {'available': '나눔 중', 'reserved': '예약됨', 'completed': '전달 완료'}
 PER_PAGE = 9  # 물려주기 화면: 3열 × 3줄
 MAX_HANDOVER_IMAGES = 5
 
@@ -51,6 +51,9 @@ def parse_handover(form, owner_id):
 def normalize_handover(handover_id, data):
     handover = dict(data)
     handover['handover_id'] = handover_id
+    handover['revision'] = room_revision(data)
+    handover['pickup'] = handover.get('pickup') if isinstance(handover.get('pickup'), dict) else {}
+    handover['delivery_confirmations'] = handover.get('delivery_confirmations') if isinstance(handover.get('delivery_confirmations'), dict) else {}
     images = handover.get('images') or []
     if isinstance(images, dict):
         images = list(images.values())
@@ -134,7 +137,7 @@ class HandoverService:
             raise ValidationError('이미 다른 학생이 예약한 물건이에요.')
         # 바뀐 내용을 합친 전체 기록을 한 번에 저장한다.
         record = {key: value for key, value in handover.items()
-                  if key not in ('handover_id', 'status_label', 'condition_label')}
+                  if key not in ('handover_id', 'status_label', 'condition_label', 'revision')}
         record.update(status='reserved', receiver_id=receiver_id,
                       claimed_at=datetime.now(timezone.utc).isoformat())
         if conditional:

@@ -12,6 +12,8 @@ from routes.rooms import _delete_images, _save_images
 from services.handover_service import (CONDITIONS, MAX_HANDOVER_IMAGES, STATUSES, paginate,
                                        parse_handover)
 from services.room_service import ValidationError
+from services.atomic_store import RecordConflict
+from services.handover_delivery import HandoverDeliveryService, visible_handover
 
 
 def create_handover_blueprint(handover_factory, room_factory):
@@ -45,6 +47,11 @@ def create_handover_blueprint(handover_factory, room_factory):
     @bp.errorhandler(413)
     def too_large(_error):
         return render_template('rooms/error.html', message='업로드 용량 제한을 초과했어요.'), 413
+
+    @bp.after_request
+    def private_response(response):
+        response.headers['Cache-Control'] = 'no-store'
+        return response
 
     def my_rooms(user_id):
         # 물려주기는 내가 내놓은 방에서 쓰던 물건만 등록한다.
@@ -100,7 +107,7 @@ def create_handover_blueprint(handover_factory, room_factory):
         page = request.args.get('page', 1, type=int)
         try:
             rooms = {r['room_id']: r for r in room_factory().get_rooms()}
-            matched = handover_factory().list_handovers(room_id or None, status or None)
+            matched = [visible_handover(item, session['id']) for item in handover_factory().list_handovers(room_id or None, status or None)]
         except Exception:
             current_app.logger.exception('Handover list failed')
             return error_page('물려주기 목록을 불러오지 못했어요.', 503)
@@ -122,6 +129,7 @@ def create_handover_blueprint(handover_factory, room_factory):
     def handover_detail(handover_id):
         try:
             handover = handover_factory().get_handover(handover_id)
+            if handover: handover = visible_handover(handover, session['id'])
             room = room_factory().get_room(handover['room_id']) if handover else None
         except Exception:
             current_app.logger.exception('Handover detail failed')
@@ -156,5 +164,23 @@ def create_handover_blueprint(handover_factory, room_factory):
             return jsonify(ok=True, handover_id=handover_id, status='reserved')
         return redirect(url_for('handover.handover_detail', handover_id=handover_id,
                                 message='받을게요 신청이 완료되었어요!'), code=303)
+
+    @bp.post('/<handover_id>/delivery')
+    def delivery_action(handover_id):
+        try:
+            check_csrf()
+            item = HandoverDeliveryService(handover_factory().db).transition(handover_id, session['id'],
+                request.form.get('action', ''), request.form.get('revision', ''),
+                request.form.get('date', ''), request.form.get('start_time', ''), request.form.get('note', ''))
+        except LookupError: return error_page('등록된 물건이 없어요.', 404)
+        except PermissionError as exc: return error_page(str(exc), 403)
+        except RecordConflict as exc: return error_page(str(exc), 409)
+        except ValidationError as exc: return error_page(str(exc), 400)
+        except Exception:
+            current_app.logger.exception('Handover delivery failed')
+            return error_page('전달 상태를 저장하지 못했어요. 최신 내용을 확인해 주세요.', 503)
+        if json_requested(): return jsonify(ok=True, handover=visible_handover(item, session['id']))
+        return redirect(url_for('handover.handover_detail', handover_id=handover_id,
+                                message='전달 상태를 저장했어요.'), code=303)
 
     return bp

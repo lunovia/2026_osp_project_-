@@ -13,9 +13,10 @@ import secrets
 from flask import Blueprint, current_app, jsonify, redirect, render_template, request, session, url_for
 
 from routes.rooms import _delete_images, _save_images
-from services.review_service import (KINDS, MAX_REVIEW_IMAGES, PERIODS, RATING_ITEMS, SORTS, paginate,
+from services.review_service import (KINDS, MAX_REVIEW_IMAGES, PERIODS, RATING_ITEMS, REVIEW_TAGS, SORTS, paginate, summarize_reviews,
                                      parse_handover_review, parse_review)
 from services.room_service import ValidationError
+from services.handover_delivery import visible_handover
 
 
 def create_review_blueprint(review_factory, room_factory, handover_factory=None):
@@ -26,13 +27,14 @@ def create_review_blueprint(review_factory, room_factory, handover_factory=None)
         if not handover_factory:
             return {}
         try:
-            return {h['handover_id']: h for h in handover_factory().list_handovers()}
+            return {h['handover_id']: visible_handover(h, session.get('id')) for h in handover_factory().list_handovers()}
         except Exception:
             current_app.logger.warning('Handover lookup for reviews failed', exc_info=True)
             return {}
 
     def get_handover(handover_id):
-        return handover_factory().get_handover(handover_id) if handover_factory else None
+        item = handover_factory().get_handover(handover_id) if handover_factory else None
+        return visible_handover(item, session.get('id')) if item else None
 
     def json_requested():
         return request.args.get('format') == 'json'
@@ -73,7 +75,10 @@ def create_review_blueprint(review_factory, room_factory, handover_factory=None)
         rooms = [] if (review or handover) else writable_rooms(session['id'])
         if handover is not None:
             values.setdefault('handover_room', room_factory().get_room(handover['room_id']))
+        form = values.get('form')
+        selected_tags = (form.getlist('tags') if hasattr(form, 'getlist') else form.get('tags', [])) if form else (review or {}).get('tags', [])
         return render_template('reviews/register.html', csrf_token=csrf_token(), periods=PERIODS,
+                               review_tags=REVIEW_TAGS, selected_tags=selected_tags,
                                rating_items=RATING_ITEMS, max_images=MAX_REVIEW_IMAGES,
                                rooms=rooms, review=review, handover=handover, **values), status
 
@@ -175,7 +180,8 @@ def create_review_blueprint(review_factory, room_factory, handover_factory=None)
             review['room_title'] = (review['room'] or {}).get('title', '삭제된 방')
         average = round(sum(r['rating'] for r in matched) / len(matched), 1) if matched else None
         payload = dict(reviews=items, page=page, page_count=page_count, total=len(matched),
-                       room=rooms.get(room_id), average=average, sort=sort, kind=kind)
+                       room=rooms.get(room_id), average=average, sort=sort, kind=kind,
+                       summary=summarize_reviews(matched))
         if json_requested():
             return jsonify(payload)
 
@@ -235,7 +241,7 @@ def create_review_blueprint(review_factory, room_factory, handover_factory=None)
         try:
             check_csrf()
             # 방·물건은 바꿀 수 없으므로 원래 id로 검사한다.
-            form = request.form.to_dict()
+            form = request.form.copy()
             if review['kind'] == 'handover':
                 form['handover_id'] = review['handover_id']
                 data = parse_handover_review(form, session['id'])

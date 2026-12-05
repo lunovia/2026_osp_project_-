@@ -122,6 +122,10 @@
           {% endfor %}
         </div>
 
+        <fieldset class="review-tag-picker"><legend>생활 태그 <small>직접 경험한 항목을 최대 5개 선택해 주세요 · 선택 사항</small></legend>
+          {% for key, label in review_tags.items() %}<label><input type="checkbox" name="tags" value="{{ key }}" {% if key in selected_tags %}checked{% endif %}>{{ label }}</label>{% endfor %}
+        </fieldset>
+
         {% endif %}
 
         <div class="write-editor">

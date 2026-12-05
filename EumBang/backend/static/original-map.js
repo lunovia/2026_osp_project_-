@@ -5,6 +5,7 @@
   const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>Array.from(r.querySelectorAll(s));
   const list=$('.rooms'),records=C.rooms||[];let selected=null,visible=[],bounds=null,touched=false,sort=0;
   const state={rent:true,walk:true,share:true,dep:null,type:null,fac:null};
+  const saved=new Set(C.favorite_ids||[]);let savedOnly=false;
   const q0=new URLSearchParams(location.search);$('#q').value=q0.get('q')||'';
   if(q0.get('view')==='map')document.body.dataset.view='map';
   function fit(){const pg=$('.page'),hh=window.ieumHeaderH?window.ieumHeaderH():61,s=Math.min((innerHeight-hh)/(964-61),innerWidth/1313,1.5);pg.style.width=innerWidth/s+'px';pg.style.height=(innerHeight-hh)/s+61+'px';pg.style.top=hh-61*s+'px';pg.style.transform=`scale(${s})`;}
@@ -14,6 +15,8 @@
   const detail=id=>'/frontend/files/detail.html?id='+encodeURIComponent(id);
   function toast(msg){$('#toast').textContent=msg;$('#toast').classList.add('show');setTimeout(()=>$('#toast').classList.remove('show'),1800);}
   const cards=new Map();list.replaceChildren();
+  const savedToggle=make('button','map-saved-toggle','♡ 찜한 방만 보기');savedToggle.type='button';savedToggle.setAttribute('aria-pressed','false');
+  savedToggle.onclick=()=>{savedOnly=!savedOnly;savedToggle.setAttribute('aria-pressed',String(savedOnly));savedToggle.textContent=savedOnly?'♥ 찜한 방 보는 중':'♡ 찜한 방만 보기';apply();};$('#chips').after(savedToggle);
   records.forEach((r,i)=>{
     const count=C.handover_counts[r.room_id]||0,card=make('li','room');card.dataset.id=r.room_id;card.dataset.order=i;
     card.dataset.rent=r.monthly_rent/10000;card.dataset.dep=r.deposit/10000;card.dataset.walk=r.walk_minutes??'';card.dataset.type=r.room_type;card.dataset.fac=r.facilities.join(' ');card.dataset.share=count;
@@ -24,10 +27,13 @@
     $('h3',card).onclick=e=>{e.stopPropagation();location.href=detail(r.room_id);};$('h3',card).onkeydown=e=>{if(e.key==='Enter')location.href=detail(r.room_id);};
     const p=$$('p',card);p[0].textContent=[r.address,r.size!=null?r.size+'평':'',r.floor!=null?r.floor+'층':'',r.walk_minutes!=null?'정문 도보 '+r.walk_minutes+'분':''].filter(Boolean).join(' · ');
     p[1].textContent=r.facilities.join('·')+' · '+r.available_date+' 입주';$('strong',card).textContent='월세 '+r.monthly_rent/10000+' / 보증금 '+r.deposit/10000;
+    const summary=C.review_summaries?.[r.room_id];$('.info',card).append(make('span','room-review-line',summary?.count?(summary.average==null?'별점 미입력':'★ '+summary.average)+' · 입주 후기 '+summary.count+'개':'아직 입주 후기가 없어요'));
     card.onclick=()=>select(r);card.ondblclick=()=>location.href=detail(r.room_id);list.append(card);cards.set(r.room_id,card);
   });
   function select(r){
     selected=r;cards.forEach((card,id)=>card.classList.toggle('is-selected',id===r?.room_id));
+    $$('.room .room-insights').forEach(e=>e.remove());
+    if(r&&window.RoomInsights){const insight=window.RoomInsights.summary(C.review_summaries?.[r.room_id],r.room_id,true);insight.onclick=e=>e.stopPropagation();$('.info',cards.get(r.room_id)).append(insight);}
     $('#find-popup').style.display=r?'':'none';if(!r)return;
     $('#pop-title').textContent=r.title;$('#pop-sub').textContent=r.walk_minutes!=null?'정문까지 도보 '+r.walk_minutes+'분 · 등록자 입력값':'상세 정보 보기';
     $('.panel-map .sub').textContent=r.title+'('+r.address+') 주변을 보고 있어요';$('.night p').textContent=r.tenant_comment||'아직 소개가 없어요.';$('.night span').textContent='— '+r.owner_id;
@@ -36,13 +42,14 @@
   function apply(){
     const query=$('#q').value.trim().toLowerCase();
     visible=records.filter(r=>{
+      if(savedOnly&&!saved.has(r.room_id))return false;
       if(query&&![r.title,r.address,r.room_type,...r.facilities].join(' ').toLowerCase().includes(query))return false;
       if(touched&&((state.rent&&(r.monthly_rent<400000||r.monthly_rent>600000))||(state.walk&&(r.walk_minutes==null||r.walk_minutes>15))||(!state.share&&C.handover_counts[r.room_id])||(state.dep!=null&&r.deposit>state.dep*10000)||(state.type&&r.room_type!==state.type)||(state.fac&&!r.facilities.includes(state.fac))))return false;
       return !bounds||(Number.isFinite(r.latitude)&&Number.isFinite(r.longitude)&&r.latitude>=bounds.south&&r.latitude<=bounds.north&&r.longitude>=bounds.west&&r.longitude<=bounds.east);
     });
     visible.sort((a,b)=>sort===1?a.monthly_rent-b.monthly_rent:sort===2?(a.walk_minutes??Infinity)-(b.walk_minutes??Infinity):records.indexOf(a)-records.indexOf(b));
     cards.forEach((card,id)=>card.classList.toggle('is-off',!visible.some(r=>r.room_id===id)));visible.forEach(r=>list.append(cards.get(r.room_id)));
-    $('#count').textContent=visible.length;$('#empty').hidden=Boolean(visible.length);
+    $('#count').textContent=visible.length;$('#empty').hidden=Boolean(visible.length);$('#empty').textContent=savedOnly?'현재 조건에 맞는 찜한 방이 없어요. 방 상세에서 하트를 눌러 저장해 보세요.':'조건에 맞는 방이 없어요. 필터를 바꿔 보세요.';
     if(!visible.includes(selected))select(visible.find(r=>r.room_id===q0.get('room_id'))||visible[0]||null);
     if(window.OriginalMap?.resultsChanged)window.OriginalMap.resultsChanged();return visible;
   }

@@ -21,6 +21,38 @@ RATING_ITEMS = {'light': '채광', 'noise': '방음', 'safety': '보안 · 밤�
 PER_PAGE = 6  # 후기 디자인(2열 × 3줄)에 맞춤
 SORTS = {'new': '최신순', 'score': '별점순', 'helpful': '도움순'}
 MAX_REVIEW_IMAGES = 5
+REVIEW_TAGS = {'quiet': '조용해요', 'sunny': '채광이 좋아요', 'convenient': '생활이 편리해요',
+               'spacious': '공간이 넉넉해요', 'uphill': '언덕이 있어요', 'noise': '소음이 있어요',
+               'cold': '겨울에 추워요', 'fees': '관리비 확인이 필요해요'}
+
+
+def review_tags(form):
+    values = form.getlist('tags') if hasattr(form, 'getlist') else form.get('tags', [])
+    if not isinstance(values, list) or len(values) > 5 or any(tag not in REVIEW_TAGS for tag in values):
+        raise ValidationError('후기 태그는 목록에서 최대 5개까지 선택해 주세요.')
+    return list(dict.fromkeys(values))
+
+
+def summarize_reviews(reviews):
+    """Published room reviews only; missing legacy scores never count as zero."""
+    rooms = [r for r in reviews if r.get('kind', 'room') == 'room']
+    def mean(values):
+        values = [v for v in values if isinstance(v, (int, float)) and not isinstance(v, bool) and 1 <= v <= 5]
+        return {'average': round(sum(values)/len(values), 1) if values else None, 'count': len(values)}
+    counts = {tag: sum(tag in r.get('tags', []) for r in rooms) for tag in REVIEW_TAGS}
+    overall = mean([r.get('rating') for r in rooms])
+    return dict(count=len(rooms), average=overall['average'], rating_count=overall['count'],
+                ratings={key: mean([(r.get('ratings') or {}).get(key) for r in rooms]) for key in RATING_ITEMS},
+                tags=[dict(id=tag, label=REVIEW_TAGS[tag], count=count)
+                      for tag, count in sorted(counts.items(), key=lambda item: -item[1]) if count])
+
+
+def room_review_summaries(reviews):
+    grouped = {}
+    for review in reviews:
+        if review.get('kind', 'room') == 'room' and valid_room_id(review.get('room_id')):
+            grouped.setdefault(review['room_id'], []).append(review)
+    return {key: summarize_reviews(values) for key, values in grouped.items()}
 
 valid_review_id = valid_room_id  # 같은 UUID hex(32자리) 형식
 
@@ -39,7 +71,7 @@ def parse_review(form, reviewer_id):
     rating = integer(form.get('rating'), '전체 별점', 1, 5)
     ratings = {key: integer(form.get(key), label, 1, 5) for key, label in RATING_ITEMS.items()}
     return {'kind': 'room', 'room_id': room_id, 'reviewer_id': reviewer_id, 'title': title, 'pros': pros,
-            'cons': cons, 'period': period, 'rating': rating, 'ratings': ratings}
+            'cons': cons, 'period': period, 'rating': rating, 'ratings': ratings, 'tags': review_tags(form)}
 
 
 def parse_handover_review(form, reviewer_id):
@@ -65,6 +97,10 @@ def normalize_review(review_id, data):
     ratings = review.get('ratings') if isinstance(review.get('ratings'), dict) else {}
     review['ratings'] = {key: ratings.get(key) for key in RATING_ITEMS}
     review.setdefault('cons', '')
+    tags = review.get('tags') or []
+    if isinstance(tags, dict): tags = list(tags.values())
+    review['tags'] = list(dict.fromkeys(tag for tag in tags if isinstance(tag, str) and tag in REVIEW_TAGS)) if isinstance(tags, list) else []
+    review['tag_labels'] = [REVIEW_TAGS[tag] for tag in review['tags']]
     review['period_label'] = PERIODS.get(review.get('period'), '')
     review['kind'] = review.get('kind') if review.get('kind') in KINDS else 'room'   # 예전 후기는 입주 후기
     review['kind_label'] = KINDS[review['kind']]
@@ -113,7 +149,7 @@ class ReviewService:
         record = self._raw(review_id)
         if record is None:
             raise LookupError(review_id)
-        editable = ('title', 'pros', 'cons', 'period', 'rating', 'ratings')
+        editable = ('title', 'pros', 'cons', 'period', 'rating', 'ratings', 'tags')
         record.update({key: data[key] for key in editable if key in data})   # 물려주기 후기엔 기간·항목 별점 없음
         record['images'] = list(images)
         record['updated_at'] = datetime.now(timezone.utc).isoformat()

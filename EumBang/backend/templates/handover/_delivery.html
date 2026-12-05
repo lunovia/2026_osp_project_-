@@ -1,0 +1,26 @@
+{% set pickup = handover.pickup %}
+{% set confirmations = handover.delivery_confirmations %}
+{% macro action_fields(action) %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="revision" value="{{ handover.revision }}"><input type="hidden" name="action" value="{{ action }}">{% endmacro %}
+<section class="hdelivery" aria-label="전달 일정 관리">
+  <h2>전달 약속</h2><p>시간을 합의하고, 실제로 물건을 주고받은 뒤 각각 확인해 주세요.</p>
+  {% if pickup %}<div class="hdelivery-time"><b>{{ '합의된 일정' if pickup.status == 'confirmed' else '새 일정 제안' }}</b><span>{{ pickup.date }} · {{ pickup.time }}</span>{% if pickup.note %}<p>{{ pickup.note }}</p>{% endif %}</div>{% else %}<p>아직 전달 일정을 정하지 않았어요.</p>{% endif %}
+  {% if not confirmations %}
+    {% if pickup.status == 'proposed' and pickup.proposed_by != me %}
+    <form method="post" action="{{ url_for('handover.delivery_action', handover_id=handover.handover_id) }}">{{ action_fields('accept') }}<button class="hv-btn" type="submit">제안 일정 수락</button></form>
+    {% elif pickup.status == 'proposed' %}<p>상대 학생의 수락을 기다리고 있어요.</p>{% endif %}
+    <details><summary>{{ '다른 일정 제안' if pickup else '전달 일정 제안하기' }}</summary>
+      <form class="hdelivery-form" method="post" action="{{ url_for('handover.delivery_action', handover_id=handover.handover_id) }}">{{ action_fields('propose') }}
+        <label>전달 날짜<input type="date" name="date" required value="{{ pickup.date or '' }}"></label>
+        <label>시작 시간<input type="time" name="start_time" min="09:00" max="20:30" step="1800" value="{{ pickup.start_time or '14:00' }}" required></label>
+        <label class="wide">전달 메모<input name="note" maxlength="200" value="{{ pickup.note or '' }}" placeholder="만날 장소 등을 상대 학생에게 알려 주세요"></label>
+        <p class="wide">09:00~21:00 사이 30분 일정 · 메모는 두 학생만 볼 수 있어요.</p><button class="hv-btn" type="submit">일정 제안 보내기</button>
+      </form>
+    </details>
+    <form method="post" action="{{ url_for('handover.delivery_action', handover_id=handover.handover_id) }}" onsubmit="return confirm('예약을 취소하고 다시 나눔 중으로 바꿀까요?');">{{ action_fields('cancel') }}<button class="hv-btn line" type="submit">예약 취소</button></form>
+  {% endif %}
+  {% if pickup.status == 'confirmed' %}
+    {% if me in confirmations %}<p class="hdelivery-wait">내 전달 확인을 저장했어요. 상대 학생의 확인을 기다리고 있어요.</p>
+    {% else %}<form method="post" action="{{ url_for('handover.delivery_action', handover_id=handover.handover_id) }}" onsubmit="return confirm('물건을 실제로 주고받았나요? 내 전달 확인을 저장합니다.');">{{ action_fields('complete') }}<button class="hv-btn" type="submit">{{ '물건을 전달했어요' if is_owner else '물건을 받았어요' }}</button></form>{% endif %}
+    <p>양쪽 모두 확인하면 ‘전달 완료’로 바뀌어요. 확인을 시작하면 예약 취소와 일정 변경은 잠겨요.</p>
+  {% endif %}
+</section>

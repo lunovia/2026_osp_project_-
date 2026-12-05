@@ -6,7 +6,7 @@
 {%- endmacro %}
 
 {% macro status_tag(item) -%}
-<span class="st-tag{{ ' reserved' if item.status == 'reserved' }}">{{ item.status_label }}</span>
+<span class="st-tag{{ ' reserved' if item.status == 'reserved' }}{{ ' completed' if item.status == 'completed' }}">{{ item.status_label }}</span>
 {%- endmacro %}
 
 {% macro until(item) -%}

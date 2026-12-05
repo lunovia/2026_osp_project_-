@@ -185,6 +185,42 @@ Use `demo_owner` to manage rooms and received requests, or `demo_student` to acc
 proposals. Both use the demo password `DemoRoom123!`. This example writes only to
 temporary memory and resets when the server stops.
 
+## Map, review summaries and completed handovers
+
+- The room map has an account-specific `찜한 방만 보기` toggle. It combines with
+  existing search conditions and updates both the list and map markers. Reload the
+  map after changing favorites in another tab.
+- Selected room cards show published room-review averages, per-category scores,
+  review counts and author-selected tags. Missing scores are omitted from averages;
+  handover reviews are excluded. Room details link to all related items with each
+  item's price and current status. No review-condition filters were added.
+- Authors may select up to five optional room-review tags. Existing reviews without
+  tags still work. Summary scores cover all matching room reviews, across pages,
+  and represent personal experiences rather than verified facility/safety guarantees.
+- At Kakao zoom level 6 or farther out, nearby room markers are clustered. Zooming
+  back in restores price labels; filtering rebuilds clusters from current results.
+- After reservation, either handover participant can propose a 30-minute pickup
+  between 09:00 and 21:00 Seoul time, within the item's deadline. The other participant
+  accepts. Stale forms are rejected with a conflict. Pickup notes are visible only
+  to those two participants and are excluded from other users' JSON responses.
+- Either participant can cancel before delivery confirmation starts; the item
+  returns to `available`, and prior reservation information stays private in its
+  record. After an agreed pickup, both users independently confirm actual delivery.
+  One confirmation keeps it `reserved`; both change it to `completed` (`전달 완료`).
+  Once either confirms, cancellation and rescheduling are disabled. Completed items
+  remain visible and cannot be claimed again. Existing handover-review eligibility
+  for the current receiver is preserved.
+
+These additions extend `reviews` with optional `tags` and `handovers` with optional
+pickup/history/confirmation fields and the `completed` status. Existing records need
+no migration; every server should use the updated version to recognize that status.
+The private backup includes these fields. No Firebase rules, credentials, existing
+production records or EwhaMarket files were modified during implementation.
+
+`demo_rooms.py --port 5052 --showcase` seeds sample reviews, four items and a pickup
+proposal in memory for UI demonstration. This is disposable demo data, not live
+Firebase. The feature checks use fake databases and an external-network guard.
+
 ## Fresh setup and private backups
 
 Use Python 3.14 (verified) and run these commands from the repository root:

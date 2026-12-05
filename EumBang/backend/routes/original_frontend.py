@@ -17,6 +17,9 @@ from werkzeug.exceptions import HTTPException
 
 from services.room_service import ROOM_TYPES, parse_filters
 from services.email_verification import CODE_TTL
+from services.review_service import room_review_summaries, summarize_reviews
+from services.favorite_service import FavoriteService
+from services.handover_delivery import visible_handover
 
 FRONTEND = Path(__file__).resolve().parents[2] / 'frontend'
 PAGES = {
@@ -64,6 +67,8 @@ def render_original(page, payload=None, status=200):
         source = source.replace('class="ieum-page"', 'class="ieum-scroll"')
         source = source.replace('</head>', '<link rel="stylesheet" href="/static/css/room-dashboard.css"></head>')
         source = source.replace('<script src="/static/original-bridge.js"', '<script src="/static/visit-controls.js" defer></script><script src="/static/original-bridge.js"')
+    if page in {'map', 'detail'}:
+        source = source.replace('</head>', '<link rel="stylesheet" href="/static/css/room-insights.css"><script src="/static/room-insights.js"></script></head>')
     response = Response(source, status=status, mimetype='text/html')
     response.headers['Cache-Control'] = 'no-store'
     return response
@@ -94,6 +99,9 @@ def register_original_frontend(app, room_factory, user_factory, review_factory, 
             for item in handover_factory().list_handovers(status='available'):
                 counts[item.get('room_id')] = counts.get(item.get('room_id'), 0) + 1
             data['handover_counts'] = counts
+        if page == 'map':
+            data['favorite_ids'] = FavoriteService(room_factory().db).ids(session['id'])
+            data['review_summaries'] = room_review_summaries(review_factory().list_reviews(kind='room'))
         if page == 'post':
             data.update(csrf_token=token('room_csrf'), form=request.form.to_dict(flat=False), room_types=ROOM_TYPES)
         if page in {'detail', 'inquiry'}:
@@ -101,11 +109,11 @@ def register_original_frontend(app, room_factory, user_factory, review_factory, 
             if not data['room']:
                 abort(404)
             if page == 'detail':
-                from services.favorite_service import FavoriteService
                 data['is_favorite'] = data['room']['room_id'] in FavoriteService(room_factory().db).ids(session['id'])
                 data['dashboard_csrf'] = token('dashboard_csrf')
                 data['reviews'] = review_factory().list_reviews(data['room']['room_id'])
-                data['handovers'] = handover_factory().list_handovers(room_id=data['room']['room_id'])
+                data['review_summary'] = summarize_reviews(data['reviews'])
+                data['handovers'] = [visible_handover(item, session['id']) for item in handover_factory().list_handovers(room_id=data['room']['room_id'])]
                 rid = data['room']['room_id']
                 data['review_list_url'] = '/reviews/?room_id=' + rid
                 if data['room']['owner_id'] == session.get('id'):

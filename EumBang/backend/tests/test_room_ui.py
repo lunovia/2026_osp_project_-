@@ -27,7 +27,7 @@ class Structure(HTMLParser):
         values = dict(attrs)
         if tag in ('script', 'base') or (tag == 'input' and values.get('name') == 'csrf_token'):
             return
-        if tag == 'link' and values.get('href') == '/static/css/room-dashboard.css':
+        if tag == 'link' and values.get('href') in ('/static/css/room-dashboard.css', '/static/css/room-insights.css'):
             return  # Scoped styles for the new visit controls, not replacement source markup.
         self.tags.append((tag, attrs))
 

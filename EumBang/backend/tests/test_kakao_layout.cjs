@@ -6,9 +6,9 @@ const fs=require('node:fs');
 const path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../static/original-kakao.js'),'utf8');
 
-function fixture(initialView='find',rooms=[]){
+function fixture(initialView='find',rooms=[],clustering=false){
   const classes=new Set(),events={},frames=[],maps=[],mutations=[],sizes=[];
-  let view=initialView,width=800,height=650;
+  let view=initialView,width=800,height=650;const listeners=new WeakMap(),clusters=[];
   const boxes={};
   for(const name of ['find','neighbor']){
     boxes['.map-'+name]={name,zoom:[{},{}],prepend(canvas){this.canvas=canvas;canvas.parent=this;},
@@ -27,15 +27,20 @@ function fixture(initialView='find',rooms=[]){
     head:{append(script){script.onload();}}
   };
   class Map{
-    constructor(canvas,options){this.canvas=canvas;this.center=options.center;
+    constructor(canvas,options){this.canvas=canvas;this.center=options.center;this.level=options.level;
       this.initialWidth=canvas.clientWidth;this.layouts=0;maps.push(this);}
     getCenter(){return this.center;}
+    getLevel(){return this.level;}
+    setLevel(level){this.level=level;listeners.get(this)?.zoom_changed?.();}
     setCenter(center){this.center=center;}
     setBounds(bounds){(this.boundsWidths||=[]).push(this.canvas.clientWidth);}
     relayout(){this.layouts++;this.measuredWidth=this.canvas.clientWidth;this.measuredHeight=this.canvas.clientHeight;}
   }
   const context={document,OriginalMap:{rooms,selected:null},KAKAO_MAP_KEY:'test-public-key',
-    kakao:{maps:{Map,CustomOverlay:class{setMap(){}},LatLng:class{constructor(lat,lng){this.lat=lat;this.lng=lng;}},LatLngBounds:class{extend(){}},
+    kakao:{maps:{Map,CustomOverlay:class{setMap(){}},Marker:class{constructor(options){this.options=options;}},
+      MarkerClusterer:clustering?class{constructor(){this.markers=[];clusters.push(this);}clear(){this.markers=[];}addMarkers(markers){this.markers.push(...markers);}}:undefined,
+      event:{addListener(target,event,callback){const events=listeners.get(target)||{};events[event]=callback;listeners.set(target,events);}},
+      LatLng:class{constructor(lat,lng){this.lat=lat;this.lng=lng;}},LatLngBounds:class{extend(){}},
       load:fn=>fn(),services:{Places:class{}}}},
     addEventListener:(name,fn)=>{(events[name]||=[]).push(fn);},
     requestAnimationFrame:fn=>{frames.push(fn);return frames.length;},
@@ -43,7 +48,7 @@ function fixture(initialView='find',rooms=[]){
     ResizeObserver:class{constructor(fn){sizes.push(fn);}observe(){}},
   };
   context.window=context;vm.runInNewContext(source,context);
-  return {maps,frames,flush(){while(frames.length)frames.shift()();},
+  return {maps,frames,clusters,api:context.OriginalMap,flush(){while(frames.length)frames.shift()();},
     resize(w,h){(events.resize||[]).forEach(fn=>fn());width=w;height=h;sizes.forEach(fn=>fn());},
     show(next){view=next;mutations.forEach(fn=>fn());sizes.forEach(fn=>fn());}};
 }
@@ -53,6 +58,18 @@ test('visible map is measured after the original canvas visibility rule is enabl
   assert.equal(f.maps[0].initialWidth,800,'SDK must not construct the visible map at width zero');
   f.flush();assert.equal(f.maps[0].measuredWidth,800);assert.equal(f.maps[0].measuredHeight,650);
   assert.equal(f.maps[1].layouts,0,'hidden tab must not be relaid out to zero');
+});
+
+test('zooming out clusters only current valid results without resetting user zoom',()=>{
+  const rooms=[{room_id:'a',title:'A',latitude:37.55,longitude:126.94,monthly_rent:500000,deposit:5000000},
+               {room_id:'b',title:'B',latitude:37.56,longitude:126.95,monthly_rent:600000,deposit:5000000},
+               {room_id:'c',title:'C',latitude:null,longitude:null}];
+  const f=fixture('find',rooms,true);f.flush();assert.equal(f.clusters[0].markers.length,0);
+  f.maps[0].setLevel(7);assert.equal(f.clusters[0].markers.length,2);assert.equal(f.maps[0].getLevel(),7);
+  assert.equal(f.maps[0].boundsWidths.length,1,'zoom events must not fit bounds again');
+  f.api.rooms=[rooms[1]];f.api.resultsChanged();assert.equal(f.clusters[0].markers.length,1);
+  assert.equal(f.clusters[0].markers[0].options.title,'B');
+  f.maps[0].setLevel(4);assert.equal(f.clusters[0].markers.length,0);
 });
 
 test('switching tabs remeasures the newly visible map and preserves its center',()=>{

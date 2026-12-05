@@ -59,7 +59,11 @@
       {% endif %}
 
       <div class="haction">
-        {% if handover.status == 'reserved' %}
+        {% if handover.status == 'completed' %}
+          <div class="box mine"><b>전달이 완료된 물건이에요.</b> 두 학생이 모두 전달을 확인했어요.
+            {% if is_receiver %}<a class="hv-btn pe" href="{{ url_for('reviews.register_review', handover_id=handover.handover_id) }}">물려받은 후기 쓰기</a>{% endif %}
+          </div>
+        {% elif handover.status == 'reserved' %}
           {% if is_receiver %}
             <div class="box mine"><b>내가 받기로 한 물건이에요.</b> {{ handover.owner_id }} 님과 전달 날짜를 맞춰 보세요.
               <a class="hv-btn pe" href="{{ url_for('reviews.register_review', handover_id=handover.handover_id) }}">물려받은 후기 쓰기</a>
@@ -79,6 +83,7 @@
           <p class="msg">먼저 신청한 한 명에게만 예약돼요.</p>
         {% endif %}
       </div>
+      {% if (is_owner or is_receiver) and handover.status == 'reserved' %}{% include 'handover/_delivery.html' %}{% endif %}
     </section>
   </div>
 

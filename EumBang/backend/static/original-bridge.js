@@ -71,6 +71,8 @@
       row.onclick=go;row.onkeydown=e=>{if(e.key==='Enter')go();};gp.append(row);
     });
     if(!C.handovers.length)gp.append(node('div','gi','아직 등록된 물건이 없어요.'));
+    const allItems=node('a','handover-all-link','모든 물건 보기 ('+C.handovers.length+') ›');allItems.href='/handover/?room_id='+encodeURIComponent(r.room_id);gp.append(allItems);
+    if(window.RoomInsights)q('#review').append(window.RoomInsights.summary(C.review_summary,r.room_id));
     q('#goAsk').onclick=()=>location.href='/frontend/files/inquiry.html?id='+r.room_id+'&mode=ask';
     q('#goVisit').onclick=()=>location.href='/frontend/files/inquiry.html?id='+r.room_id+'&mode=visit';
     if(r.owner_id===C.user.id||r.status!=='available'){[q('#goAsk'),q('#goVisit')].forEach(b=>{b.disabled=true;b.title=r.status==='available'?'내가 등록한 방에는 문의할 수 없어요.':'모집이 마감된 방이에요.';});}

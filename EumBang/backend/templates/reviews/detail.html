@@ -50,6 +50,7 @@
     {% endif %}
 
     <h5>좋았던 점</h5>
+    {% if review.tag_labels %}<div class="review-tags">{% for label in review.tag_labels %}<span>{{ label }}</span>{% endfor %}</div>{% endif %}
     <p class="tx">{{ review.pros }}</p>
     {% if review.cons %}
     <h5 class="bad">아쉬웠던 점</h5>

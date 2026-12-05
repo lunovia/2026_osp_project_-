@@ -54,6 +54,7 @@
   <div class="hv-empty">
     <p>{% if status == 'reserved' %}예약된 물건이 없어요. 다른 학생이 '받을게요'를 누르면 여기에 보여요.
        {% elif status == 'available' %}지금 나눔 중인 물건이 없어요.
+       {% elif status == 'completed' %}아직 전달이 완료된 물건이 없어요.
        {% else %}아직 등록된 물건이 없어요.{% endif %}</p>
     <a class="hv-btn" href="{{ url_for('handover.register_handover') }}">물건 등록하기</a>
   </div>

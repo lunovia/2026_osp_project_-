@@ -1,0 +1,8 @@
+<section class="review-summary" aria-label="입주 후기 요약">
+  <div class="review-summary-heading"><div><small>살아본 이화인의 이야기</small><h2>후기로 보는 생활</h2></div><strong>{{ '★ ' ~ summary.average if summary.average is not none else '후기 대기' }} <small>입주 후기 {{ summary.count }}개</small></strong></div>
+  {% if summary.count %}
+  <div class="review-summary-scores">{% for key, label in rating_items.items() %}{% set score=summary.ratings[key] %}<div><span>{{ label }}</span><b>{{ score.average if score.average is not none else '—' }}</b><small>{{ score.count }}명 평가</small></div>{% endfor %}</div>
+  <div class="review-tags">{% for tag in summary.tags %}<span>{{ tag.label }} · {{ tag.count }}</span>{% else %}<small>아직 선택된 생활 태그가 없어요.</small>{% endfor %}</div>
+  <p>작성자가 직접 남긴 별점과 태그를 모았어요. 개인의 경험으로, 객관적인 시설·안전 보증은 아니에요.</p>
+  {% else %}<p>아직 입주 후기가 없어요. 첫 경험을 들려주세요.</p>{% endif %}
+</section>

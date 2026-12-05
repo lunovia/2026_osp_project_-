@@ -4,7 +4,7 @@
   const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>Array.from(r.querySelectorAll(s));
   const fail=()=>{document.body.classList.remove('kakao-on');$('#pop-sub').textContent='지도 연결을 확인해 주세요. 방 제목을 누르면 상세 페이지로 이동해요.';$('#pop-text').textContent='지도 연결 후 실제 주변 장소를 확인할 수 있어요.';};
   if(!window.KAKAO_MAP_KEY){fail();return;}
-  const script=document.createElement('script');script.src='https://dapi.kakao.com/v2/maps/sdk.js?appkey='+encodeURIComponent(window.KAKAO_MAP_KEY)+'&autoload=false&libraries=services';script.onerror=fail;
+  const script=document.createElement('script');script.src='https://dapi.kakao.com/v2/maps/sdk.js?appkey='+encodeURIComponent(window.KAKAO_MAP_KEY)+'&autoload=false&libraries=services,clusterer';script.onerror=fail;
   script.onload=()=>{try{window.kakao.maps.load(init);}catch(_){fail();}};document.head.append(script);
   function init(){
     try{
@@ -14,16 +14,23 @@
       document.body.classList.add('kakao-on');
       function create(selector){const box=$(selector),canvas=document.createElement('div');canvas.className='kakao-canvas';box.prepend(canvas);const map=new M.Map(canvas,{center,level:4});const zoom=$$('.zoom button',box);zoom[0].onclick=()=>map.setLevel(map.getLevel()-1);zoom[1].onclick=()=>map.setLevel(map.getLevel()+1);return map;}
       const find=create('.map-find'),near=create('.map-neighbor'),places=new M.services.Places();let overlays=[],markers=[],marker,circle,generation=0,pendingFit=null;
+      const clusterer=typeof M.MarkerClusterer==='function'?new M.MarkerClusterer({map:find,averageCenter:true,minLevel:6,minClusterSize:2,gridSize:70,
+        styles:[{width:'46px',height:'46px',lineHeight:'46px',textAlign:'center',background:'#1f6552',color:'#fff',borderRadius:'50%',fontWeight:'800',boxShadow:'0 3px 10px #0003'}]}):null;
       function fitResults(){
         const canvas=$('.kakao-canvas',$('.map-find'));
         if(!pendingFit||!canvas.getClientRects().length||!canvas.clientWidth||!canvas.clientHeight)return;
         const {points,bounds}=pendingFit;pendingFit=null;
         if(points.length>1)find.setBounds(bounds);else if(points.length)find.setCenter(ll(points[0]));
       }
-      function draw(){
+      function draw(shouldFit=true){
         overlays.forEach(o=>o.setMap(null));overlays=[];const bounds=new M.LatLngBounds(),points=api.rooms.filter(valid);
-        points.forEach(r=>{bounds.extend(ll(r));const wrap=document.createElement('div');wrap.className='kk-wrap';const price=document.createElement('span');price.className='price'+(api.selected?.room_id===r.room_id?' big':'');price.style.left='0';price.style.top='0';price.textContent=r.monthly_rent/10000+' / '+r.deposit/10000;price.onclick=()=>api.select(r);wrap.append(price);const o=new M.CustomOverlay({map:find,position:ll(r),content:wrap,xAnchor:0,yAnchor:0});overlays.push(o);});
-        pendingFit={points,bounds};fitResults();
+        if(clusterer)clusterer.clear();
+        const grouped=clusterer&&find.getLevel()>=6,roomMarkers=[];
+        points.forEach(r=>{bounds.extend(ll(r));
+          if(grouped){const pin=new M.Marker({position:ll(r),title:r.title});M.event.addListener(pin,'click',()=>api.select(r));roomMarkers.push(pin);return;}
+          const wrap=document.createElement('div');wrap.className='kk-wrap';const price=document.createElement('span');price.className='price'+(api.selected?.room_id===r.room_id?' big':'');price.style.left='0';price.style.top='0';price.textContent=r.monthly_rent/10000+' / '+r.deposit/10000;price.onclick=()=>api.select(r);wrap.append(price);const o=new M.CustomOverlay({map:find,position:ll(r),content:wrap,xAnchor:0,yAnchor:0});overlays.push(o);});
+        if(grouped)clusterer.addMarkers(roomMarkers);
+        if(shouldFit){pendingFit={points,bounds};fitResults();}
       }
       function nearby(){
         const version=++generation,r=api.selected;markers.forEach(m=>m.setMap(null));markers=[];if(circle)circle.setMap(null);if(marker)marker.setMap(null);$$('.near dl').forEach(e=>e.remove());
@@ -43,7 +50,8 @@
           const options={location:ll(r),radius,sort:M.services.SortBy.DISTANCE,size:5};if(symbol==='세')places.keywordSearch(cats[symbol],callback,options);else places.categorySearch(cats[symbol],callback,options);
         });
       }
-      api.resultsChanged=draw;api.selectionChanged=()=>{draw();nearby();};api.nearbyChanged=nearby;
+      api.resultsChanged=draw;api.selectionChanged=()=>{draw(false);nearby();};api.nearbyChanged=nearby;
+      if(M.event?.addListener)M.event.addListener(find,'zoom_changed',()=>draw(false));
       api.searchArea=()=>{const b=find.getBounds(),sw=b.getSouthWest(),ne=b.getNorthEast();api.searchBounds({south:sw.getLat(),north:ne.getLat(),west:sw.getLng(),east:ne.getLng()});};
       let layoutFrame=null;
       function relayout(){

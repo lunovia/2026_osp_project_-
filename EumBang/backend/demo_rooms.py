@@ -13,8 +13,9 @@ from werkzeug.datastructures import MultiDict
 
 from app import create_app
 from services.email_verification import EmailVerificationService, make_sender, make_text_sender
-from services.handover_service import HandoverService
-from services.review_service import ReviewService
+from services.handover_service import HandoverService, parse_handover
+from services.handover_delivery import HandoverDeliveryService
+from services.review_service import ReviewService, parse_review
 from services.room_service import RoomService, parse_room
 from services.user_service import UserService
 from services.favorite_service import FavoriteService
@@ -102,6 +103,21 @@ def create_demo_app(upload_folder, showcase=False):
             iid=service.create(parse_inquiry(form,rooms.get_room(identifiers[index]),'demo_student'),uuid.uuid4().hex)
             if index == 0:
                 VisitService(db).transition(iid,'demo_owner','propose',day,'14:00','30')
+        for index in range(3):
+            form=MultiDict(dict(room_id=identifiers[index],title=['햇빛이 잘 들어요','조용하게 공부했어요','통학이 편리해요'][index],
+                pros='실제 등록 흐름을 보여 주기 위한 데모 후기예요.',cons='계약 전 직접 확인해 주세요.',
+                period='6m_1y',rating=str(5-index),light='5',noise=str(4-index),safety='4',accuracy='5'))
+            form.setlist('tags',[['sunny','convenient'],['quiet','uphill'],['convenient','spacious']][index])
+            ReviewService(db).insert_review(parse_review(form,'demo_student'),[])
+        handovers=HandoverService(db)
+        for index,item in enumerate(['공부용 책상','독서 스탠드','작은 수납장','책상 의자']):
+            hid=handovers.insert_handover(parse_handover(dict(room_id=identifiers[0],item=item,
+                condition='good',price=str(index*5000),description='전달 흐름을 확인하는 데모 물건이에요.',
+                available_until=(seoul_today()+timedelta(days=10)).isoformat()),'demo_owner'),[])
+            if index == 1:
+                claimed=handovers.claim(hid,'demo_student')
+                HandoverDeliveryService(db).transition(hid,'demo_owner','propose',claimed['revision'],
+                    (seoul_today()+timedelta(days=2)).isoformat(),'14:00','데모 · 학교 정문에서 만나요')
     return app
 
 

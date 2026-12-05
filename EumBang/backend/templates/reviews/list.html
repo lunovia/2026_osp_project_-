@@ -44,6 +44,8 @@
     <noscript><button class="fchip" type="submit">적용</button></noscript>
   </form>
 
+  {% if kind != 'handover' %}{% include 'reviews/_summary.html' %}{% endif %}
+
   {% if reviews %}
   <section class="rgrid">
     {% for review in reviews %}
@@ -59,6 +61,7 @@
         </div>
       </div>
       <div class="pc">
+        {% if review.tag_labels %}<div class="review-tags">{% for label in review.tag_labels %}<span>{{ label }}</span>{% endfor %}</div>{% endif %}
         <p><b>장점</b><span>{{ review.pros|truncate(70, True, '…') }}</span></p>
         {% if review.cons %}<p><b class="bad">단점</b><span>{{ review.cons|truncate(70, True, '…') }}</span></p>{% endif %}
       </div>
