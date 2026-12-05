@@ -20,6 +20,8 @@ def seoul_today():
 def parse_inquiry(form, room, sender_id, today=None):
     if room['owner_id'] == sender_id:
         raise PermissionError('내가 등록한 방에는 문의할 수 없어요.')
+    if room.get('status') != 'available':
+        raise ValidationError('모집이 마감된 방에는 새 문의를 보낼 수 없어요.')
     kind = form.get('type', '')
     if kind not in ('ask', 'visit'):
         raise ValidationError('문의 종류를 선택해 주세요.')
@@ -95,7 +97,8 @@ class InquiryService:
         record = self._ref(identifier).get().val()
         if not isinstance(record, dict) or user_id not in (record.get('sender_id'), record.get('owner_id')):
             return None
-        return dict(normalize_record(record), inquiry_id=identifier)
+        from services.visit_service import VisitService
+        return VisitService(self.db).decorate(dict(normalize_record(record), inquiry_id=identifier), user_id)
 
     def list_for_user(self, user_id):
         raw = self.db.child('inquiries').get().val() or {}
@@ -104,6 +107,13 @@ class InquiryService:
         records = [dict(normalize_record(record), inquiry_id=key) for key, record in raw.items()
                    if valid_room_id(key) and isinstance(record, dict)
                    and user_id in (record.get('sender_id'), record.get('owner_id'))]
+        from services.visit_service import VisitService
+        visits, calendars = VisitService(self.db), {}
+        for i, record in enumerate(records):
+            if record.get('type') == 'visit':
+                owner = record['owner_id']
+                if owner not in calendars: calendars[owner] = visits.calendar(owner)
+                records[i] = visits.decorate(record, user_id, calendars[owner])
         return sorted(records, key=lambda r: r.get('created_at', ''), reverse=True)
 
     def create(self, data, request_id):

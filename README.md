@@ -142,12 +142,48 @@ idempotent sends and conditional replies prevent invalid or duplicate writes.
 An existing reply cannot be overwritten. Server errors are shown rather than
 claiming a request was sent. Browser localStorage is not used for these records.
 
-A visit request starts as `pending`; an owner reply changes it to `replied`.
-This is **not automatic appointment confirmation**: the two students agree on the
-visit through the reply. No email/SMS/push notification is sent. Inbox refresh
-retrieves current server records; there is no realtime chat or reply editing.
-The demo uses its isolated temporary database; the real Firebase was not changed
-during implementation. The backup tool now includes `inquiries` as well.
+A text reply and the visit schedule have separate states. In the inbox, the owner
+can confirm an exact time within the requested date/band, propose another time, or
+reject a visit. The requester accepts a proposal or cancels; either participant can
+cancel a confirmed visit. Scheduling uses Seoul time, half-hour start times between
+09:00 and 21:00, and a duration of 30 or 60 minutes. The nested `visit.status` is
+`pending`, `proposed`, `confirmed`, `rejected` or `cancelled`.
+
+`visit_calendars/{owner_id}` stores schedules separately from original inquiries.
+ETag conditional writes prevent overlapping confirmed appointments across all rooms
+of one owner. Adjacent visits are allowed, and proposals reserve no time until
+accepted. Accepting an outdated proposal returns a conflict instead of silently
+accepting a changed time. Closed rooms cannot receive new requests or confirmations;
+existing confirmed appointments remain visible and can be cancelled explicitly.
+No email/SMS/push notification is sent. Reopening the inbox retrieves current
+records; there is no realtime chat or reply editing. The demo uses an isolated
+temporary database; the real Firebase was not changed during implementation.
+
+## My rooms, favorites and comparison
+
+The shared menu includes `내 방` (`/rooms/mine`) and `찜` (`/favorites/`). Owners can
+edit their room information and photos, close recruitment, and reopen it. Closing
+sets `status=closed` and hides the room from search without deleting it, its photos,
+reviews, favorites or inquiries. A revision check rejects stale room edits. When
+replacing photos, old files remain on disk for existing links and backups; no
+automatic cleanup deletes them.
+
+The heart on room details saves account-scoped entries under
+`favorites/{user_id}/{room_id}` so they persist across devices with real Firebase.
+Existing browser-only favorites can be copied explicitly using the import button;
+the old browser data is retained. Select 2–3 saved rooms to compare photos, rent,
+deposit, maintenance fee, walking time, size and facilities. The estimated monthly
+cost is rent plus maintenance fee and excludes separately billed utilities.
+
+For a ready-to-show local example with favorites and visit requests:
+
+```sh
+./venv/bin/python EumBang/backend/demo_rooms.py --port 5052 --showcase
+```
+
+Use `demo_owner` to manage rooms and received requests, or `demo_student` to accept
+proposals. Both use the demo password `DemoRoom123!`. This example writes only to
+temporary memory and resets when the server stops.
 
 ## Fresh setup and private backups
 
@@ -183,7 +219,8 @@ For example, after setting `ROOM_UPLOAD_FOLDER` to your external photo folder:
 
 The output must be a **new directory outside this repository**. It contains private
 `database.json`, all upload files, and a SHA-256 manifest. File permissions are private.
-The tool only reads `users`, `rooms`, `reviews`, `handovers`, `inquiries`; it never changes Firebase
+The tool only reads `users`, `rooms`, `reviews`, `handovers`, `inquiries`,
+`visit_calendars`, `favorites`; it never changes Firebase
 or includes EwhaMarket data. Temporary verification/reset codes and service keys
 are excluded. Missing photos produce an incomplete manifest and exit status 2.
 Pause uploads/edits while taking a backup: separate Firebase reads are not a database
@@ -248,6 +285,8 @@ python EumBang/backend/app.py
 | `/reviews/` | 거주 후기 목록 · 상세 · 쓰기 | A |
 | `/handover/` | 물려주기 목록 · 상세 · 등록 · 받을게요 신청 | A |
 | `/inquiries/`, `/inquiries/new?room_id=…` | 문의·방문 요청 보내기 · 받은 문의 답변 | B |
+| `/rooms/mine`, `/rooms/<방 id>/edit` | 내 방 수정·사진 관리·모집 마감·재개 | B |
+| `/favorites/`, `/rooms/compare` | 계정별 찜 · 2~3개 방 비교 | B |
 
 모든 화면은 같은 로그인 세션과 공통 메뉴를 써요. 방 화면은 원본 frontend 디자인에 서버 데이터를 연결하고, 회원·계정 찾기·후기·물려주기는 A의 최신 템플릿을 써요. 원본 frontend 파일은 바꾸지 않았어요. 파일을 직접 열면 예전 정적 데모가 나와요.
 
@@ -304,6 +343,6 @@ python -m unittest discover -s tests -v
 
 - 실제 Firebase·브라우저에서 최종 확인, 카카오 지도 키 설정 확인
 - 배포와 사진 백업 일정
-- 방 수정·마감 기능 (합의한 범위에 들어가면 따로 진행)
+- 새 방 관리·방문 일정·찜 기능을 실제 배포 환경에서도 최종 확인
 - 실제 발신 계정 설정과 수신 확인, 실행 주소의 카카오 허용 도메인 확인
 - 방·후기 사진 원본을 찾고 외부 저장 폴더와 DB를 함께 백업하기 (위 도구 참고)

@@ -32,10 +32,11 @@
 
   /* 상단 메뉴 크기: 창 가로 길이에만 맞춰 모든 페이지에서 같게 */
   function hdScale() { return Math.min(Math.max(window.innerWidth / 1366, 0.85), 1.4); }
-  window.ieumHeaderH = function () { return wrap ? HD * hdScale() : 0; };
+  function compactHeader() { return window.innerWidth <= 1000; }
+  window.ieumHeaderH = function () { return wrap ? (compactHeader() ? wrap.offsetHeight : HD * hdScale()) : 0; };
   function fitHeader() {
     if (!wrap) return;
-    var hs = hdScale();
+    var hs = compactHeader() ? 1 : hdScale();
     wrap.style.width = (window.innerWidth / hs) + 'px';
     wrap.style.transform = 'scale(' + hs + ')';
   }

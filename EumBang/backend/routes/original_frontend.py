@@ -60,6 +60,10 @@ def render_original(page, payload=None, status=200):
     csrf = data.get('csrf_token', data['auth_csrf'])
     source = source.replace('</body>', '<input type="hidden" name="csrf_token" value="' + escape(csrf, quote=True) + '"></body>')
     source = source.replace('</body>', '<script src="/static/original-bridge.js" defer></script></body>')
+    if page == 'inbox':
+        source = source.replace('class="ieum-page"', 'class="ieum-scroll"')
+        source = source.replace('</head>', '<link rel="stylesheet" href="/static/css/room-dashboard.css"></head>')
+        source = source.replace('<script src="/static/original-bridge.js"', '<script src="/static/visit-controls.js" defer></script><script src="/static/original-bridge.js"')
     response = Response(source, status=status, mimetype='text/html')
     response.headers['Cache-Control'] = 'no-store'
     return response
@@ -97,6 +101,9 @@ def register_original_frontend(app, room_factory, user_factory, review_factory, 
             if not data['room']:
                 abort(404)
             if page == 'detail':
+                from services.favorite_service import FavoriteService
+                data['is_favorite'] = data['room']['room_id'] in FavoriteService(room_factory().db).ids(session['id'])
+                data['dashboard_csrf'] = token('dashboard_csrf')
                 data['reviews'] = review_factory().list_reviews(data['room']['room_id'])
                 data['handovers'] = handover_factory().list_handovers(room_id=data['room']['room_id'])
                 rid = data['room']['room_id']

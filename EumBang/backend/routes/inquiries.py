@@ -9,6 +9,8 @@ from flask import Blueprint, current_app, jsonify, redirect, render_template, re
 from routes.original_frontend import render_original
 from services.inquiry_service import QUESTIONS, TIME_SLOTS, InquiryConflict, parse_inquiry, seoul_today
 from services.room_service import ValidationError
+from services.atomic_store import RecordConflict
+from services.visit_service import VisitService
 
 
 def create_inquiry_blueprint(inquiry_factory, room_factory):
@@ -42,7 +44,7 @@ def create_inquiry_blueprint(inquiry_factory, room_factory):
             message, status = '문의 또는 방을 찾을 수 없어요.', 404
         elif isinstance(error, PermissionError):
             message, status = str(error), 403
-        elif isinstance(error, InquiryConflict):
+        elif isinstance(error, (InquiryConflict, RecordConflict)):
             message, status = str(error), 409
         elif isinstance(error, ValidationError):
             message, status = str(error), 400
@@ -60,6 +62,8 @@ def create_inquiry_blueprint(inquiry_factory, room_factory):
             raise LookupError()
         if room['owner_id'] == session['id']:
             raise PermissionError('내가 등록한 방에는 문의할 수 없어요.')
+        if room.get('status') != 'available':
+            raise ValidationError('모집이 마감된 방이에요.')
         today = seoul_today()
         return render_original('inquiry', dict(room=room, csrf_token=csrf(), request_id=uuid.uuid4().hex,
             questions=QUESTIONS, time_slots=TIME_SLOTS, min_date=(today+timedelta(days=1)).isoformat(),
@@ -97,5 +101,14 @@ def create_inquiry_blueprint(inquiry_factory, room_factory):
         check_csrf()
         inquiry_factory().reply(identifier, session['id'], request.form.get('reply', ''))
         return jsonify(ok=True)
+
+    @bp.post('/<identifier>/visit')
+    def visit_action(identifier):
+        check_csrf()
+        plan = VisitService(inquiry_factory().db).transition(identifier, session['id'],
+            request.form.get('action', ''), request.form.get('date', ''),
+            request.form.get('start_time', ''), request.form.get('duration_minutes', '30'),
+            request.form.get('revision', ''))
+        return jsonify(ok=True, visit=plan)
 
     return bp

@@ -27,6 +27,8 @@ class Structure(HTMLParser):
         values = dict(attrs)
         if tag in ('script', 'base') or (tag == 'input' and values.get('name') == 'csrf_token'):
             return
+        if tag == 'link' and values.get('href') == '/static/css/room-dashboard.css':
+            return  # Scoped styles for the new visit controls, not replacement source markup.
         self.tags.append((tag, attrs))
 
     handle_startendtag = handle_starttag
@@ -95,8 +97,9 @@ class RoomUIIntegrationTests(unittest.TestCase):
             with self.subTest(page=key):
                 page = self.client.get(path, follow_redirects=True)
                 self.assertEqual(page.status_code, 200)
-                self.assertEqual(Structure(re.sub(r'<div class="ieum-hd-wrap">.*?</header>\s*</div>', '', page.text, flags=re.S)).tags,
-                                 Structure((FRONTEND/PAGES[key]).read_text().replace('<div id="ieum-header"></div>', '').replace('../ieumbang/common.css', '/static/css/common.css').replace('href="common.css"', 'href="/static/css/common.css"')).tags)
+                expected=(FRONTEND/PAGES[key]).read_text().replace('<div id="ieum-header"></div>', '').replace('../ieumbang/common.css', '/static/css/common.css').replace('href="common.css"', 'href="/static/css/common.css"')
+                if key == 'inbox': expected=expected.replace('class="ieum-page"', 'class="ieum-scroll"')
+                self.assertEqual(Structure(re.sub(r'<div class="ieum-hd-wrap">.*?</header>\s*</div>', '', page.text, flags=re.S)).tags, Structure(expected).tags)
                 self.assertLess(page.text.index('class="ieum-hd"'), page.text.index('/static/js/common.js'))
                 self.assertIn('data-k="share"', page.text)
                 self.assertNotIn('room-bindings.css', page.text)

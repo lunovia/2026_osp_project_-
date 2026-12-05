@@ -1,0 +1,5 @@
+{% extends 'base.html' %}
+{% block active %}find{% endblock %}
+{% block css %}<link rel="stylesheet" href="{{ url_for('static', filename='css/room-dashboard.css') }}">{% endblock %}
+{% block page %}<div class="ieum-scroll"><main class="dashboard">{% block dashboard %}{% endblock %}</main></div>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='room-dashboard.js') }}" defer></script>{% endblock %}

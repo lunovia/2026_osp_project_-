@@ -1,0 +1,30 @@
+{% extends 'dashboard/layout.html' %}
+{% block title %}방 정보 수정{% endblock %}
+{% block dashboard %}
+<a class="dash-back" href="{{ url_for('dashboard.mine') }}">‹ 내 방 관리</a>
+<div class="dash-heading"><div><p class="dash-kicker">EDIT ROOM</p><h1>방 정보 수정</h1><p>기존 정보와 사진을 확인하고 필요한 부분만 바꿔 주세요.</p></div></div>
+<p class="dash-feedback" role="alert" hidden></p>
+<form class="dash-editor" method="post" enctype="multipart/form-data" data-ajax-form action="{{ url_for('dashboard.edit',identifier=room.room_id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="revision" value="{{ room.revision }}">
+<section class="dash-section"><h2>기본 정보</h2><div class="dash-form-grid">
+<label class="wide">방 소개 제목<input name="title" required maxlength="100" value="{{ room.title }}"></label>
+<label class="wide">공개용 주소<input name="address" required maxlength="150" value="{{ room.address }}"></label>
+<label>방 종류<select name="room_type">{% for kind in room_types %}<option {{ 'selected' if room.room_type == kind }}>{{ kind }}</option>{% endfor %}</select></label>
+<label>입주 가능일<input type="date" name="available_date" required value="{{ room.available_date }}"></label>
+{% for key,label in [('monthly_rent','월세 (만원)'),('deposit','보증금 (만원)'),('maintenance_fee','관리비 (만원)')] %}<label>{{ label }}<input type="number" min="0" name="{{ key }}" required value="{{ room[key]//10000 }}"></label>{% endfor %}
+<label>정문 도보 (분)<input type="number" name="walk_minutes" min="0" max="300" value="{{ room.walk_minutes if room.walk_minutes is not none else '' }}"></label>
+<label>크기 (평)<input type="number" step="0.1" min="0.1" name="size" value="{{ room.size if room.size is not none else '' }}"></label>
+<label>층<input type="number" name="floor" min="-10" max="200" value="{{ room.floor if room.floor is not none else '' }}"></label>
+<label>거주 기간<input name="residence_period" maxlength="40" value="{{ room.residence_period }}"></label>
+<label>전체 만족도<input type="number" min="0" max="5" step="0.1" name="owner_overall_rating" value="{{ room.get('owner_overall_rating','') }}"></label>
+{% for key,label in [('light','채광'),('water','수압'),('noise','방음'),('safety','보안')] %}<label>{{ label }} 점수<input type="number" step="0.1" min="0" max="5" name="owner_{{ key }}" value="{{ room.owner_ratings.get(key,'') }}"></label>{% endfor %}
+<label>지도 위도<input type="number" step="any" name="latitude" min="-90" max="90" value="{{ room.latitude if room.latitude is not none else '' }}"></label>
+<label>지도 경도<input type="number" step="any" name="longitude" min="-180" max="180" value="{{ room.longitude if room.longitude is not none else '' }}"></label>
+<label class="wide">전 세입자 한마디<textarea name="tenant_comment" maxlength="2000" rows="4">{{ room.tenant_comment }}</textarea></label>
+</div></section>
+<section class="dash-section"><h2>시설 · 추천</h2><fieldset><legend>시설</legend><div class="dash-checks">{% for item in facilities %}<label><input type="checkbox" name="facilities" value="{{ item }}" {{ 'checked' if item in room.facilities }}>{{ item }}</label>{% endfor %}</div></fieldset>
+<fieldset><legend>추천하는 생활</legend><div class="dash-checks">{% for item in recommendations %}<label><input type="checkbox" name="recommendations" value="{{ item }}" {{ 'checked' if item in room.recommendations }}>{{ item }}</label>{% endfor %}</div></fieldset></section>
+<section class="dash-section"><h2>방 사진</h2><p class="dash-meta">사진은 총 1~10장, 장당 5MB까지 올릴 수 있어요.</p><div class="dash-photos">{% for name in room.images %}<label><img src="{{ url_for('rooms.photo',filename=name) }}" alt="기존 방 사진 {{ loop.index }}"><span><input type="checkbox" name="remove_image" value="{{ name }}">이 사진 제외</span></label>{% endfor %}</div>
+<label class="dash-upload">새 사진 추가<input type="file" name="pictures" accept="image/*" multiple></label></section>
+<div class="dash-editor-footer"><a class="btn" href="{{ url_for('dashboard.mine') }}">취소</a><button class="btn pri" type="submit">변경 사항 저장</button></div>
+</form>{% endblock %}

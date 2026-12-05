@@ -1,0 +1,14 @@
+{% extends 'dashboard/layout.html' %}
+{% import 'dashboard/_cards.html' as cards %}
+{% block title %}방 비교{% endblock %}
+{% block dashboard %}
+<a class="dash-back" href="{{ url_for('dashboard.favorite_list') }}">‹ 찜한 방</a><div class="dash-heading"><div><p class="dash-kicker">ROOM COMPARISON</p><h1>같이 놓고 비교해요</h1><p>가격 단위는 만원이에요. 월 예상 비용은 월세와 관리비의 합계이며, 별도 공과금은 포함하지 않아요.</p></div></div>
+<div class="dash-table-wrap"><table class="dash-compare-table"><caption class="dash-sr">선택한 {{ rooms|length }}개 방의 가격, 거리와 시설 비교</caption><thead><tr><th scope="col">비교 항목</th>{% for room in rooms %}<th scope="col"><div class="dash-compare-photo">{{ cards.photo(room) }}</div>{{ cards.state(room) }}<h2>{{ room.title }}</h2><a class="btn" href="{{ url_for('rooms.room_detail',room_id=room.room_id) }}">상세 보기</a></th>{% endfor %}</tr></thead><tbody>
+{% for key,label in [('monthly_rent','월세'),('maintenance_fee','관리비'),('deposit','보증금')] %}<tr><th scope="row">{{ label }}</th>{% for room in rooms %}<td>{{ room[key]//10000 }}만 원</td>{% endfor %}</tr>{% endfor %}
+<tr class="dash-total"><th scope="row">월 예상 비용</th>{% for room in rooms %}<td>{{ (room.monthly_rent+room.maintenance_fee)//10000 }}만 원</td>{% endfor %}</tr>
+{% for key,label,unit in [('walk_minutes','정문까지 도보','분'),('size','크기','평'),('floor','층','층')] %}<tr><th scope="row">{{ label }}</th>{% for room in rooms %}<td>{{ (room[key]|string) ~ unit if room[key] is not none else '미입력' }}</td>{% endfor %}</tr>{% endfor %}
+<tr><th scope="row">방 종류</th>{% for room in rooms %}<td>{{ room.room_type }}</td>{% endfor %}</tr>
+<tr><th scope="row">입주 가능일</th>{% for room in rooms %}<td>{{ room.available_date }}</td>{% endfor %}</tr>
+<tr><th scope="row">시설</th>{% for room in rooms %}<td>{{ room.facilities|join(' · ') or '미입력' }}</td>{% endfor %}</tr>
+<tr><th scope="row">전 세입자 한마디</th>{% for room in rooms %}<td>{{ room.tenant_comment or '미입력' }}</td>{% endfor %}</tr>
+</tbody></table></div>{% endblock %}

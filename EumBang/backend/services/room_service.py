@@ -3,6 +3,8 @@
 Flask를 사용하지 않는 순수 로직이므로 실제 Firebase 없이 테스트할 수 있다.
 """
 import math
+import hashlib
+import json
 import uuid
 from datetime import date, datetime, timezone
 
@@ -150,6 +152,7 @@ def normalize_room(room_id, data):
     """Firebase는 빈 리스트/None을 생략할 수 있어 화면용 기본값을 복원한다."""
     room = dict(data)
     room['room_id'] = room_id
+    room['revision'] = room_revision(data)
     for key in ('facilities', 'images', 'recommendations'):
         value = room.get(key) or []
         # 일부 Firebase SDK에서는 리스트를 숫자 키의 객체로 돌려줄 수 있다.
@@ -165,6 +168,10 @@ def normalize_room(room_id, data):
                              if k in ('light', 'water', 'noise', 'safety')
                              and isinstance(v, (int, float)) and math.isfinite(v) and 0 <= v <= 5} if isinstance(ratings, dict) else {}
     return room
+
+
+def room_revision(data):
+    return hashlib.sha256(json.dumps(data, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
 class RoomService:
@@ -192,6 +199,37 @@ class RoomService:
             return []
         return [normalize_room(key, data) for key, data in raw.items()
                 if valid_room_id(key) and isinstance(data, dict)]
+
+    def update_owned(self, room_id, owner_id, revision, changes=None, images=None, status=None):
+        from services.atomic_store import atomic_update, RecordConflict
+        if not valid_room_id(room_id):
+            raise LookupError(room_id)
+        if not revision:
+            raise ValidationError('수정 화면을 새로 열어 주세요.')
+        def change(old):
+            if not isinstance(old, dict):
+                raise LookupError(room_id)
+            if old.get('owner_id') != owner_id:
+                raise PermissionError('내가 등록한 방만 변경할 수 있어요.')
+            if room_revision(old) != revision:
+                raise RecordConflict('다른 변경이 먼저 저장됐어요. 최신 정보를 다시 열어 주세요.')
+            if changes is not None:
+                for key, value in changes.items():
+                    if key in ('owner_id', 'created_at', 'status', 'room_id', 'revision', 'images'):
+                        continue
+                    if value is None:
+                        old.pop(key, None)
+                    else:
+                        old[key] = value
+            if images is not None:
+                old['images'] = list(images)
+            if status is not None:
+                if status not in ('available', 'closed'):
+                    raise ValidationError('모집 상태를 확인해 주세요.')
+                old['status'] = status
+            old['updated_at'] = datetime.now(timezone.utc).isoformat()
+            return old
+        return normalize_room(room_id, atomic_update(self.db, ('rooms', room_id), change))
 
     def search_rooms(self, filters):
         """학생 프로젝트의 소량 데이터용 메모리 필터. 대용량은 DB query/index 필요."""

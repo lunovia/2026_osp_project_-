@@ -12,6 +12,8 @@
       <div class="ieum-user">
         {% if session.get('id') %}
           <span><b>{{ session.get('nickname', session.get('id')) }}</b> 님</span>
+          <a class="ieum-logout" href="{{ url_for('dashboard.mine') }}">내 방</a>
+          <a class="ieum-logout" href="{{ url_for('dashboard.favorite_list') }}">찜</a>
           <a class="ieum-logout" href="{{ url_for('inquiries.inbox') }}">문의함</a>
           <a class="ieum-logout" href="{{ url_for('logout') }}">로그아웃</a>
         {% else %}

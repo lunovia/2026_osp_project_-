@@ -1,0 +1,11 @@
+{% extends 'dashboard/layout.html' %}
+{% import 'dashboard/_cards.html' as cards %}
+{% block title %}찜한 방{% endblock %}
+{% block dashboard %}
+<div class="dash-heading"><div><p class="dash-kicker">SAVED ROOMS</p><h1>찜한 방 <span>{{ rooms|length }}</span></h1><p>다른 기기에서도 이어서 보고, 마음에 드는 방을 비교해 보세요.</p></div><a class="btn" href="{{ url_for('rooms.room_list') }}">방 더 찾아보기 ›</a></div>
+<p class="dash-feedback" role="alert" hidden></p><button id="importFavorites" class="btn" hidden>이 브라우저의 기존 찜 가져오기</button>
+<form id="compareForm" action="{{ url_for('dashboard.compare') }}" method="get"><div class="dash-compare-bar"><div><b>나에게 맞는 방 찾기</b><p><span id="compareCount">0</span>/3개 선택 · 2개부터 비교할 수 있어요</p></div><button class="btn pri" id="compareButton" disabled>선택한 방 비교하기</button></div>
+<section class="dash-grid">{% for room in rooms %}<article class="dash-card">{{ cards.summary(room) }}<div class="dash-card-actions"><label class="dash-compare-choice"><input type="checkbox" name="id" value="{{ room.room_id }}">비교에 추가</label><button type="button" class="dash-remove" data-unsave="{{ room.room_id }}" aria-label="{{ room.title }} 찜 해제">♥ 찜 해제</button></div></article>
+{% else %}<div class="dash-empty"><h2>아직 찜한 방이 없어요</h2><p>방 상세의 하트를 눌러 나만의 목록을 만들어 보세요.</p><a class="btn pri" href="{{ url_for('rooms.room_list') }}">방 찾아보기</a></div>{% endfor %}</section></form>
+<script id="dashboard-data" type="application/json">{{ {'user':session['id'],'csrf_token':csrf_token}|tojson }}</script>
+{% endblock %}

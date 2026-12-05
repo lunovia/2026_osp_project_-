@@ -11,6 +11,7 @@ from routes.handover import create_handover_blueprint
 from routes.reviews import create_review_blueprint
 from routes.rooms import create_room_blueprint
 from routes.inquiries import create_inquiry_blueprint
+from routes.room_dashboard import create_dashboard_blueprint
 from routes.original_frontend import register_original_frontend
 from routes.account_recovery import register_recovery_routes
 from services.email_verification import EmailVerificationService, make_sender, make_text_sender
@@ -92,6 +93,7 @@ def create_app(service_factory=None, user_service_factory=None, review_service_f
     app.register_blueprint(create_handover_blueprint(handover_factory, room_factory))
     app.register_blueprint(create_inquiry_blueprint(
         inquiry_service_factory or (lambda: InquiryService(room_factory().db)), room_factory))
+    app.register_blueprint(create_dashboard_blueprint(room_factory))
     register_original_frontend(app, room_factory, user_service_factory or _firebase_user_service,
                                review_factory, handover_factory)
 

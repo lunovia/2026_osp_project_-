@@ -1,0 +1,10 @@
+{% macro photo(room) %}
+{% if room.images %}<img src="{{ url_for('rooms.photo', filename=room.images[0]) }}" alt="{{ room.title }} 사진" loading="lazy">{% else %}<div class="dash-no-photo">등록된 사진이 없어요</div>{% endif %}
+{% endmacro %}
+{% macro state(room) %}<span class="dash-tag {{ 'closed' if room.status == 'closed' else '' }}">{{ {'available':'모집 중','closed':'모집 마감','reserved':'예약 중'}.get(room.status, '상태 확인') }}</span>{% endmacro %}
+{% macro summary(room) %}
+<div class="dash-card-image"><a href="{{ url_for('rooms.room_detail',room_id=room.room_id) }}">{{ photo(room) }}</a>{{ state(room) }}</div>
+<div class="dash-card-body"><a href="{{ url_for('rooms.room_detail',room_id=room.room_id) }}"><h2>{{ room.title }}</h2></a>
+<p class="dash-meta">{{ room.address }}</p><strong class="dash-price">월세 {{ room.monthly_rent//10000 }} <small>/ 보증금 {{ room.deposit//10000 }}</small></strong>
+<p class="dash-meta">{{ room.room_type }} · {% if room.size is not none %}{{ room.size }}평 · {% endif %}{{ '도보 ' ~ room.walk_minutes ~ '분' if room.walk_minutes is not none else '도보 시간 미입력' }}</p></div>
+{% endmacro %}

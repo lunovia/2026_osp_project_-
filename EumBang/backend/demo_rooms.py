@@ -5,6 +5,8 @@ import os
 import re
 import shutil
 import tempfile
+import uuid
+from datetime import timedelta
 from pathlib import Path
 
 from werkzeug.datastructures import MultiDict
@@ -15,6 +17,9 @@ from services.handover_service import HandoverService
 from services.review_service import ReviewService
 from services.room_service import RoomService, parse_room
 from services.user_service import UserService
+from services.favorite_service import FavoriteService
+from services.inquiry_service import InquiryService, parse_inquiry, TIME_SLOTS, seoul_today
+from services.visit_service import VisitService
 
 
 class MemoryDatabase:
@@ -58,7 +63,7 @@ def demo_map_key():
     return match[2] if match else ''
 
 
-def create_demo_app(upload_folder):
+def create_demo_app(upload_folder, showcase=False):
     db = MemoryDatabase()
     rooms, users = RoomService(db), UserService(db)
     app = create_app(lambda: rooms, lambda: users,
@@ -73,6 +78,7 @@ def create_demo_app(upload_folder):
     source = Path(__file__).resolve().parents[1] / 'frontend' / 'ieumbang' / 'img'
     titles = ['채광 좋은 남향 원룸', '분리형 원룸, 조용한 골목', '학교와 가까운 오피스텔',
               '넓은 책상이 있는 방', '베란다 있는 원룸', '역 근처 아늑한 방']
+    identifiers = []
     Path(upload_folder).mkdir(parents=True, exist_ok=True)
     for i, title in enumerate(titles):
         name = f'demo-room-{i + 1}.jpg'
@@ -83,16 +89,29 @@ def create_demo_app(upload_folder):
             facilities=['세탁기', '냉장고', '에어컨'], tenant_comment='데모용 소개예요. 등록 기능을 직접 확인해 보세요.',
             latitude=str(37.556 + i * .0008), longitude=str(126.944 + i * .0006),
             walk_minutes=str(5 + i * 2)))
-        rooms.insert_room(parse_room(form, 'demo_owner'), [name])
+        identifiers.append(rooms.insert_room(parse_room(form, 'demo_owner'), [name]))
+    if showcase:
+        for user_id in ('demo_student', 'demo_owner'):
+            for identifier in identifiers[:3]: FavoriteService(db).set_saved(user_id, identifier, True)
+        closed=rooms.get_room(identifiers[4])
+        rooms.update_owned(closed['room_id'],'demo_owner',closed['revision'],status='closed')
+        service=InquiryService(db)
+        for index in (0,1):
+            day=(seoul_today()+timedelta(days=2+index)).isoformat()
+            form=MultiDict(dict(type='visit',date=day,time=TIME_SLOTS[1],msg='시연용 방문 요청이에요.'))
+            iid=service.create(parse_inquiry(form,rooms.get_room(identifiers[index]),'demo_student'),uuid.uuid4().hex)
+            if index == 0:
+                VisitService(db).transition(iid,'demo_owner','propose',day,'14:00','30')
     return app
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=5052)
+    parser.add_argument('--showcase', action='store_true', help='Seed favorites and visit requests for the presentation')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='eumbang-room-demo-') as folder:
-        demo = create_demo_app(folder)
+        demo = create_demo_app(folder, showcase=args.showcase)
         print(f'Local preview: http://127.0.0.1:{args.port}/rooms/')
         print('Accounts: demo_owner or demo_student / Password: DemoRoom123!')
         print('Demo data and uploaded photos are temporary and disappear on exit.')
