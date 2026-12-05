@@ -80,10 +80,15 @@ Preview without Firebase, from the repository root:
 ./venv/bin/python EumBang/backend/demo_rooms.py
 ```
 
-Visit `http://127.0.0.1:5051/rooms/`. Sign in as `demo_owner` or `demo_student`
+Visit `http://127.0.0.1:5052/rooms/`. Sign in as `demo_owner` or `demo_student`
 with password `DemoRoom123!`. These are local preview accounts only. Six sample
 rooms use existing repository images. Registration, filtering and gallery work;
 all demo records and uploads disappear when the preview stops.
+The preview reads the existing JavaScript map key from frontend/ieumbang/kakao-config.js
+when KAKAO_MAP_JS_KEY is not set. The environment variable still takes precedence.
+Use http://127.0.0.1:5052 (confirmed allowed by the team Kakao app). A different
+hostname or port must first be registered as a JavaScript SDK domain in Kakao.
+The default preview port is 5052; no source key or frontend design files are changed.
 
 For a real run, install `EumBang/backend/requirements.txt` in your environment,
 configure the existing ignored Firebase auth file, and set `FLASK_SECRET_KEY`
@@ -127,7 +132,7 @@ Use Python 3.14 (verified) and run these commands from the repository root:
 ```sh
 python3 -m venv .venv
 ./.venv/bin/python -m pip install -r EumBang/backend/requirements.lock.txt
-./.venv/bin/python EumBang/backend/demo_rooms.py --port 5053
+./.venv/bin/python EumBang/backend/demo_rooms.py --port 5052
 ```
 
 If another server uses that port, choose another one. No Firebase files or mail
@@ -229,7 +234,7 @@ python EumBang/backend/app.py
 python EumBang/backend/demo_rooms.py
 ```
 
-`http://127.0.0.1:5051/rooms/`에 들어가서 `demo_owner` 또는 `demo_student` / 비밀번호 `DemoRoom123!`로 로그인하세요.
+`http://127.0.0.1:5052/rooms/`에 들어가서 `demo_owner` 또는 `demo_student` / 비밀번호 `DemoRoom123!`로 로그인하세요.
 
 - 샘플 방 6개가 저장소 안의 이미지로 만들어져 있어요.
 - 방 등록, 검색, 사진 보기가 모두 동작해요.

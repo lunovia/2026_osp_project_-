@@ -1,6 +1,8 @@
 """Local UI preview with temporary images and an in-memory DB; never uses Firebase."""
 import argparse
 import copy
+import os
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -44,6 +46,18 @@ class MemorySnapshot:
         return self.value
 
 
+def demo_map_key():
+    """Reuse the team's browser key for local preview; explicit env wins."""
+    if 'KAKAO_MAP_JS_KEY' in os.environ:
+        return os.environ['KAKAO_MAP_JS_KEY']
+    config = Path(__file__).resolve().parents[1] / 'frontend' / 'ieumbang' / 'kakao-config.js'
+    if not config.is_file():
+        return ''
+    # Read a literal assignment only. Never execute the JavaScript config.
+    match = re.search(r"window\.KAKAO_MAP_KEY\s*=\s*(['\"])([a-fA-F0-9]{32})\1", config.read_text(encoding='utf-8'))
+    return match[2] if match else ''
+
+
 def create_demo_app(upload_folder):
     db = MemoryDatabase()
     rooms, users = RoomService(db), UserService(db)
@@ -52,6 +66,7 @@ def create_demo_app(upload_folder):
                      lambda: EmailVerificationService(db), make_sender(dev_only=True),
                      text_sender=make_text_sender(dev_only=True))
     app.config.update(ROOM_UPLOAD_FOLDER=str(upload_folder), SECRET_KEY='local-demo-only')
+    app.config['KAKAO_MAP_JS_KEY'] = demo_map_key()
     for user_id, nickname in [('demo_owner', '소개하는 이화인'), ('demo_student', '방 찾는 이화인')]:
         users.create_user(dict(id=user_id, pw='DemoRoom123!', nickname=nickname,
                                email=user_id + '@ewha.ac.kr', purpose='both'))
@@ -74,7 +89,7 @@ def create_demo_app(upload_folder):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--port', type=int, default=5051)
+    parser.add_argument('--port', type=int, default=5052)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='eumbang-room-demo-') as folder:
         demo = create_demo_app(folder)

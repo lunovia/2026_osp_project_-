@@ -1,3 +1,16 @@
+Map startup verification: 2026-12-05
+- The suggested preview on 5068 omitted KAKAO_MAP_JS_KEY; demo startup now reads
+  the existing literal frontend JavaScript key when no environment override is set.
+- Kakao SDK rejected 127.0.0.1:5068 with 401/domain mismatched; 127.0.0.1:5052
+  returned 200. Preview default and documented launch address now use 5052.
+- Browser at 5052: real Kakao tiles, room price overlays, nearby place markers,
+  distances and category counts confirmed. Switching from initial nearby view to
+  room search fits bounds only after the hidden map becomes measurable.
+- Nearby counts show returned results plus '+' when more pages exist, rather
+  than reading an absent pagination.total field.
+- 120 Python tests and 4 Node lifecycle tests passed. Original frontend, keys,
+  Firebase and Kakao account settings were not modified.
+
 Current verification: 2026-12-05, codex/finalize-pr10
 Integrated with origin/main 2b797c2 (PRs #9, #11-15).
 - Fresh Python 3.14 environment installed successfully; dependencies frozen in requirements.lock.txt.

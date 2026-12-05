@@ -13,11 +13,17 @@
       // BEFORE constructing Maps, otherwise the SDK measures a zero-size box.
       document.body.classList.add('kakao-on');
       function create(selector){const box=$(selector),canvas=document.createElement('div');canvas.className='kakao-canvas';box.prepend(canvas);const map=new M.Map(canvas,{center,level:4});const zoom=$$('.zoom button',box);zoom[0].onclick=()=>map.setLevel(map.getLevel()-1);zoom[1].onclick=()=>map.setLevel(map.getLevel()+1);return map;}
-      const find=create('.map-find'),near=create('.map-neighbor'),places=new M.services.Places();let overlays=[],markers=[],marker,circle,generation=0;
+      const find=create('.map-find'),near=create('.map-neighbor'),places=new M.services.Places();let overlays=[],markers=[],marker,circle,generation=0,pendingFit=null;
+      function fitResults(){
+        const canvas=$('.kakao-canvas',$('.map-find'));
+        if(!pendingFit||!canvas.getClientRects().length||!canvas.clientWidth||!canvas.clientHeight)return;
+        const {points,bounds}=pendingFit;pendingFit=null;
+        if(points.length>1)find.setBounds(bounds);else if(points.length)find.setCenter(ll(points[0]));
+      }
       function draw(){
         overlays.forEach(o=>o.setMap(null));overlays=[];const bounds=new M.LatLngBounds(),points=api.rooms.filter(valid);
         points.forEach(r=>{bounds.extend(ll(r));const wrap=document.createElement('div');wrap.className='kk-wrap';const price=document.createElement('span');price.className='price'+(api.selected?.room_id===r.room_id?' big':'');price.style.left='0';price.style.top='0';price.textContent=r.monthly_rent/10000+' / '+r.deposit/10000;price.onclick=()=>api.select(r);wrap.append(price);const o=new M.CustomOverlay({map:find,position:ll(r),content:wrap,xAnchor:0,yAnchor:0});overlays.push(o);});
-        if(points.length>1)find.setBounds(bounds);else if(points.length)find.setCenter(ll(points[0]));
+        pendingFit={points,bounds};fitResults();
       }
       function nearby(){
         const version=++generation,r=api.selected;markers.forEach(m=>m.setMap(null));markers=[];if(circle)circle.setMap(null);if(marker)marker.setMap(null);$$('.near dl').forEach(e=>e.remove());
@@ -29,7 +35,7 @@
         $$('.cats li[data-cat]').filter(e=>e.dataset.cat!=='안').forEach(row=>{
           const symbol=row.dataset.cat;if(!row.classList.contains('on')){$('em',row).textContent='숨김';return;}
           const callback=(data,status,pagination)=>{
-            if(version!==generation)return;const okay=status===M.services.Status.OK;$('em',row).textContent=okay?pagination.total+'곳':status===M.services.Status.ZERO_RESULT?'0곳':'연결 오류';if(!okay)return;
+            if(version!==generation)return;const okay=status===M.services.Status.OK;$('em',row).textContent=okay?data.length+(pagination?.hasNextPage?'+':'')+'곳':status===M.services.Status.ZERO_RESULT?'0곳':'연결 오류';if(!okay)return;
             data.forEach((p,i)=>{const position=new M.LatLng(Number(p.y),Number(p.x)),wrap=document.createElement('div'),pin=document.createElement('b');wrap.className='kk-wrap';pin.className='pin';pin.style.cssText='left:0;top:0;background:'+$('i',row).style.background;pin.textContent=symbol;pin.onclick=()=>{$('#pop-text').textContent=p.place_name+' · '+p.distance+'m (직선 거리)';};wrap.append(pin);markers.push(new M.CustomOverlay({map:near,position,content:wrap,xAnchor:0,yAnchor:0}));
               if(i<2&&$$('.near dl').length<4){const dl=document.createElement('dl'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=p.place_name;dd.textContent=p.distance+'m';dl.append(dt,dd);dl.onclick=()=>{$('#pop-text').textContent=p.place_name+' · '+p.distance+'m (직선 거리)';};$('.near').append(dl);}
             });
@@ -48,6 +54,7 @@
           // original common.js switches views and the browser applies layout.
           if(!canvas.getClientRects().length||!canvas.clientWidth||!canvas.clientHeight)return;
           const center=map.getCenter();map.relayout();map.setCenter(center);
+          if(map===find)fitResults();
         });
       }
       function scheduleLayout(){if(layoutFrame===null)layoutFrame=requestAnimationFrame(relayout);}
