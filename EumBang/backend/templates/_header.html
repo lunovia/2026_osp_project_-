@@ -1,0 +1,23 @@
+  <div class="ieum-hd-wrap">
+    <header class="ieum-hd">
+      <a class="ieum-logo" href="{{ url_for('home') }}">이음방</a>
+      <nav>
+        <a href="{{ url_for('home') }}" data-k="home">홈</a>
+        <a href="{{ url_for('rooms.room_list') }}" data-k="find">방 찾기</a>
+        <a href="{{ url_for('rooms.register_room') }}" data-k="post">방 내놓기</a>
+        <a href="{{ url_for('rooms.room_list', view='map') }}" data-k="map">동네 지도</a>
+        <a href="{{ url_for('reviews.review_list') }}" data-k="review">후기</a>
+        <a href="{{ url_for('handover.handover_list') }}" data-k="share">물려주기</a>
+      </nav>
+      <div class="ieum-user">
+        {% if session.get('id') %}
+          <span><b>{{ session.get('nickname', session.get('id')) }}</b> 님</span>
+          {# 문의함: 문의 기능 백엔드가 생기면 여기에 링크 추가 #}
+          <a class="ieum-logout" href="{{ url_for('logout') }}">로그아웃</a>
+        {% else %}
+          <a class="ieum-logout" href="{{ url_for('login') }}">로그인</a>
+          <a class="ieum-logout" href="{{ url_for('signup') }}">회원가입</a>
+        {% endif %}
+      </div>
+    </header>
+  </div>

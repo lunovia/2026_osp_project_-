@@ -126,8 +126,9 @@ class ReviewRouteTests(unittest.TestCase):
     def test_full_flow_with_photo(self):
         self.login('student_b')
         # 방 상세 페이지에 후기 쓰기 링크가 있고, 방이 미리 선택된 폼이 열린다.
-        detail = self.client.get(f'/rooms/{self.room_id}').data.decode()
-        self.assertIn(f'/reviews/register?room_id={self.room_id}', detail)
+        from tests.original_helpers import frontend_data
+        detail = frontend_data(self.client.get(f'/rooms/{self.room_id}'))
+        self.assertEqual(detail['review_register_url'], f'/reviews/register?room_id={self.room_id}')
         token = self.token(self.room_id)
         response = self.client.post('/reviews/register', data=dict(
             review_form(self.room_id), csrf_token=token, pictures=[self.png()]),
@@ -148,7 +149,8 @@ class ReviewRouteTests(unittest.TestCase):
         self.login('owner_a')
         self.assertNotIn('/reviews/register?room_id', self.client.get(f'/rooms/{self.room_id}').data.decode())
         # 내 방만 있으면 폼 대신 안내 문구가 나온다.
-        self.assertIn('후기를 남길 수 있는 방이 아직 없어요', self.client.get('/reviews/register').data.decode())
+        from tests.original_helpers import frontend_data
+        self.assertIn('후기를 남길 수 있는 방이 아직 없어요', self.client.get('/reviews/register').text)
         RoomService(self.db).insert_room(parse_room(room_form(title='남의 방'), 'owner_c'), ['c.png'])
         self.assertNotIn(f'value="{self.room_id}"', self.client.get('/reviews/register').data.decode())
         response = self.client.post('/reviews/register', data=dict(review_form(self.room_id),

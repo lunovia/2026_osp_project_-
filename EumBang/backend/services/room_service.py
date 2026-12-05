@@ -12,6 +12,7 @@ FACILITIES = ('세탁기', '냉장고', '에어컨', '인덕션', '도어락', '
 STATUSES = ('available', 'reserved', 'closed')
 SORTS = ('newest', 'rent_asc', 'rent_desc', 'distance')
 PER_PAGE = 4  # 기존 과제의 2×2 목록 규칙 유지
+RECOMMENDATIONS = ('학교 통학', '조용한 생활', '요리 자주 함', '재택 공부', '첫 자취')
 
 
 class ValidationError(ValueError):
@@ -101,6 +102,12 @@ def parse_room(form, owner_id):
         'available_date': available,
         'facilities': facilities,
         'tenant_comment': text_field(form.get('tenant_comment'), '전 세입자 한마디', 2000),
+        'residence_period': text_field(form.get('residence_period'), '거주 기간', 40),
+        'owner_overall_rating': decimal(form.get('owner_overall_rating'), '전체 만족도', 0, 5, optional=True),
+        'recommendations': choices(form.getlist('recommendations'), RECOMMENDATIONS, '추천'),
+        'owner_ratings': {key: decimal(form.get('owner_' + key), '소개 학생 평가', 0, 5, optional=True)
+                          for key in ('light', 'water', 'noise', 'safety')
+                          if form.get('owner_' + key) not in (None, '')},
         'latitude': lat,
         'longitude': lng,
         'walk_minutes': integer(form.get('walk_minutes'), '도보 시간', maximum=300, optional=True),
@@ -114,13 +121,21 @@ def parse_filters(args):
     filters = {'q': text_field(args.get('q'), '검색어', 100),
                'room_type': args.get('room_type') or '',
                'sort': args.get('sort') or 'newest',
-               'facilities': choices(args.getlist('facility'), FACILITIES, '시설')}
+               'facilities': choices(args.getlist('facility'), FACILITIES, '시설'),
+               'with_handover': args.get('with_handover') == '1'}
     if filters['room_type'] and filters['room_type'] not in ROOM_TYPES:
         raise ValidationError('방 종류를 확인해 주세요.')
     if filters['sort'] not in SORTS:
         raise ValidationError('정렬 조건을 확인해 주세요.')
     for field in ('min_rent', 'max_rent', 'max_deposit', 'max_walk'):
         filters[field] = integer(args.get(field), field, optional=True)
+    bounds = ('south', 'north', 'west', 'east')
+    for field in bounds:
+        limit = 90 if field in ('south', 'north') else 180
+        filters[field] = decimal(args.get(field), '지도 범위', -limit, limit, optional=True)
+    if any(filters[field] is not None for field in bounds):
+        if any(filters[field] is None for field in bounds) or filters['south'] > filters['north'] or filters['west'] > filters['east']:
+            raise ValidationError('지도 범위를 확인해 주세요.')
     if filters['min_rent'] is not None and filters['max_rent'] is not None and filters['min_rent'] > filters['max_rent']:
         raise ValidationError('최소 월세는 최대 월세보다 작거나 같아야 해요.')
     return filters
@@ -135,7 +150,7 @@ def normalize_room(room_id, data):
     """Firebase는 빈 리스트/None을 생략할 수 있어 화면용 기본값을 복원한다."""
     room = dict(data)
     room['room_id'] = room_id
-    for key in ('facilities', 'images'):
+    for key in ('facilities', 'images', 'recommendations'):
         value = room.get(key) or []
         # 일부 Firebase SDK에서는 리스트를 숫자 키의 객체로 돌려줄 수 있다.
         if isinstance(value, dict):
@@ -144,6 +159,11 @@ def normalize_room(room_id, data):
     for key in ('latitude', 'longitude', 'walk_minutes', 'size', 'floor'):
         room.setdefault(key, None)
     room.setdefault('tenant_comment', '')
+    room.setdefault('residence_period', '')
+    ratings = room.get('owner_ratings')
+    room['owner_ratings'] = {k: v for k, v in ratings.items()
+                             if k in ('light', 'water', 'noise', 'safety')
+                             and isinstance(v, (int, float)) and math.isfinite(v) and 0 <= v <= 5} if isinstance(ratings, dict) else {}
     return room
 
 
@@ -199,6 +219,10 @@ class RoomService:
                 continue
             if filters['max_walk'] is not None and (walk is None or walk > filters['max_walk']):
                 continue
+            if filters.get('south') is not None:
+                lat, lng = room.get('latitude'), room.get('longitude')
+                if lat is None or lng is None or not (filters['south'] <= lat <= filters['north'] and filters['west'] <= lng <= filters['east']):
+                    continue
             result.append(room)
         # 먼저 최신순을 정해 같은 가격/거리일 때도 결과 순서를 안정적으로 유지한다.
         result.sort(key=lambda r: (r.get('created_at', ''), r['room_id']), reverse=True)

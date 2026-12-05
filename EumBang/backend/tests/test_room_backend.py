@@ -157,7 +157,7 @@ class RoomRouteTests(unittest.TestCase):
         app = Flask(__name__, template_folder=str(Path(__file__).resolve().parents[1] / 'templates'))
         # 독립 패키지에는 기존 base.html이 없으므로 테스트 전용 base 템플릿만 주입.
         from jinja2 import ChoiceLoader, DictLoader
-        app.jinja_loader = ChoiceLoader([DictLoader({'base.html': '{% block content %}{% endblock %}'}), app.jinja_loader])
+        app.jinja_loader = ChoiceLoader([DictLoader({'base.html': '{% block content %}{% endblock %}', '_header.html': ''}), app.jinja_loader])
         app.config.update(TESTING=True, SECRET_KEY='test-only', ROOM_UPLOAD_FOLDER=self.temp.name,
                           MAX_CONTENT_LENGTH=52*1024*1024)
         app.add_url_rule('/login', 'login', lambda: 'Login')

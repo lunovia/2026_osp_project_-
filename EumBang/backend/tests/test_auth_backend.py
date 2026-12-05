@@ -186,7 +186,8 @@ class SignupRouteTests(unittest.TestCase):
         self.assertEqual(self.client.get('/rooms/').status_code, 200)
         page = self.client.get('/reviews/')
         self.assertEqual(page.status_code, 200)
-        self.assertIn('<b>이화인</b> 님', page.data.decode())
+        from tests.original_helpers import frontend_data
+        self.assertIn('<b>이화인</b> 님', page.text)
 
     def test_wrong_password(self):
         self.signup()
@@ -223,7 +224,7 @@ class SignupRouteTests(unittest.TestCase):
         self.assertIn('/login', self.client.get('/').location)
         self.signup()
         self.login()
-        self.assertTrue(self.client.get('/').location.endswith('/rooms/'))
+        self.assertTrue(self.client.get('/').location.endswith('/rooms/home'))
 
 
 class EmailVerificationServiceTests(unittest.TestCase):

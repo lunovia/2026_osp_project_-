@@ -1,4 +1,92 @@
-Current verification: 2026-12-02, room frontend integration branch
+Current verification: 2026-12-05, codex/finalize-pr10
+Integrated with origin/main 2b797c2 (PRs #9, #11-15).
+- Fresh Python 3.14 environment installed successfully; dependencies frozen in requirements.lock.txt.
+- 117 Python tests and 3 Node map lifecycle tests; all external socket connections blocked in Python suite.
+- Two separate sessions: verified signup/login, room/photo creation, review editing,
+  owner authorization, handover registration/reservation, photo delivery after app restart,
+  read-only backup with checksum verification. All writes in isolated memory only.
+- A's latest auth/recovery, review/handover templates, services, CSS and shared JS
+  match main. Shared header extracted without changing its markup. Old static links redirect
+  to A's current auth/review screens. Removed superseded source auth/review UI handlers.
+- Original frontend and EwhaMarket files match main byte-for-byte.
+- Prior room backend templates/assets preserved, normal room screens use original frontend.
+- SMTP ports fixed; SSL success, STARTTLS fallback and failed authentication tested without mail.
+- Browser temporary demo: login, room list/detail/photo, shared menu, review and handover list,
+  original room form and map view switching checked. Header initialization order corrected.
+- Actual Kakao tile rendering at the new test origin was not confirmed; offline lifecycle tests pass.
+- EwhaMarket: eight existing GET pages/assets returned 200 with an injected empty database,
+  with networking forbidden. No EwhaMarket code or real market data changed.
+- Real Firebase read only: 1 user, 1 room, 1 review, 0 handovers at audit time.
+  Private snapshot outside repository saved; two referenced photo files could not be found
+  in local user/temp folders, so its manifest correctly reports an incomplete photo backup.
+- Real SMTP delivery attempted after local sender setup, but the connection closed; inbox
+  delivery is NOT confirmed. Local sender/app-password format requires correction.
+  SSL and STARTTLS use certifi CAs with certificate/hostname verification enabled.
+  Live TLS handshakes on both 465 and 587 passed without login or message submission.
+  No repeat message sent during connection diagnostics; credentials remain ignored/private.
+- No Firebase records/rules changed; credentials/stash untouched. No public deployment claimed.
+
+Historical results (superseded where behavior changed):
+
+Current verification: 2026-12-02, codex/integrate-original-ui-email
+Integrated on top of main 852fa13 (including teammate A's PR #9):
+- 94 Python tests passed; 3 offline Kakao lifecycle tests passed.
+- All original A auth/email-code/consent/phone tests remain and pass.
+- Added source/API signup tests: missing verification, mismatched email,
+  missing consent and expired code cannot create an account.
+- Both signup URL variants delegate to A's same handler, with no duplicate
+  create_user path in the frontend adapter. Phone uses A's normalized phone field.
+- EmailVerificationService, UserService, auth templates/styles, handover/review
+  services, frontend source and EwhaMarket match main unchanged.
+- Browser (temporary demo, no Firebase/real mail): send code, timer, successful
+  verification and transition to original account form verified; no JS errors.
+- Real SMTP delivery/Firebase writes were not performed in this verification.
+
+Earlier verification retained below:
+Kakao partial-map regression fix:
+- Enable original kakao-on canvas visibility before SDK Map construction.
+- Relayout only visible, nonzero canvases after an animation frame; preserve center.
+- Observe container resize, view switches, window load/resize and font readiness.
+- node --test tests/test_kakao_layout.cjs: 3 passed (offline SDK lifecycle regression).
+- Python suite: 75 passed; original frontend files unchanged.
+- Live browser could reach the login page but had no authenticated map session;
+  full live tile rendering was not visually confirmed in this check.
+
+Source frontend integration supersedes the earlier copied-layout attempt below.
+Latest suite: 75 passing tests, no skipped tests, in-memory DB only.
+- Source HTML element/attribute structures match for login/signup, home, map,
+  registration/detail, drafts, reviews/list/write/detail, inquiry and inbox.
+- Every original CSS file and ieumbang/common.js is served byte-for-byte.
+- Server login/logout/signup, CSRF, optional phone validation/storage and hashed
+  passwords; email checking never claims mailbox verification.
+- Multipart room/review uploads, source page data, photo delivery, original rating
+  fields, related records, API filtering/pagination/bounds and JSON errors.
+- Browser compared original files on 5054 with connected source pages on 5053:
+  computed style signatures matched for home, room form and room detail/gallery.
+  Original login completion, dropdown filtering and UUID room navigation worked.
+- No browser errors observed during this comparison. Real photo chooser and live
+  Kakao/Places/geocoding were not accepted end-to-end in this run.
+- A final repeat browser check after restart was blocked by automatic approval
+  review because the browser usage limit was reached. No bypass was attempted;
+  offline tests and JavaScript syntax checks were rerun successfully instead.
+- No frontend source, EwhaMarket, credentials, Firebase rules or real records changed.
+
+Previous copied-layout attempt (superseded):
+Latest result: Ran 69 tests in 3.735s. OK. No skipped tests; in-memory DB only.
+Original home, map/list, registration and detail layouts now reuse team source CSS.
+Added checks cover original form ratings/recommendations/residence persistence and
+validation, actual handover filtering/review counts, home/draft routes, and viewport
+search before pagination (including malformed bounds).
+JavaScript syntax checks and git diff --check passed.
+Browser: original page compositions, demo login, text draft save/resume and room
+navigation verified. Photo chooser verification was interrupted by a browser tool
+timeout; multipart upload/image delivery is covered by passing integration tests.
+Kakao SDK did not load on preview origin 127.0.0.1:5053. Its origin/network setup
+and live Places/markers/location picking need acceptance on the registered origin.
+The real Flask server was restarted on 127.0.0.1:5052 using existing local config.
+Original frontend, EwhaMarket and credentials have no changes in this revision.
+
+Previous verification retained below:
 Command (from EumBang/backend):
   PYTHONDONTWRITEBYTECODE=1 ../../venv/bin/python -m unittest discover -s tests -q
 Latest result after Firebase configuration integration: Ran 65 tests. OK. No skipped tests.

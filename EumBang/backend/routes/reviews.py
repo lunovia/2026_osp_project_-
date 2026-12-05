@@ -61,6 +61,8 @@ def create_review_blueprint(review_factory, room_factory, handover_factory=None)
 
     @bp.errorhandler(413)
     def too_large(_error):
+        if json_requested():
+            return jsonify(error='업로드 용량 제한을 초과했어요.'), 413
         return render_template('rooms/error.html', message='업로드 용량 제한을 초과했어요.'), 413
 
     def writable_rooms(user_id):
@@ -131,6 +133,8 @@ def create_review_blueprint(review_factory, room_factory, handover_factory=None)
             review_id = reviews.insert_review(data, images)
         except ValidationError as exc:
             _delete_images(images)
+            if json_requested():
+                return jsonify(error=str(exc)), 400
             try:
                 return form_page(400, handover=handover, error=str(exc), form=request.form,
                                  selected_room=request.form.get('room_id', ''))
@@ -140,6 +144,8 @@ def create_review_blueprint(review_factory, room_factory, handover_factory=None)
             _delete_images(images)
             current_app.logger.exception('Review registration failed')
             return error_page('후기 저장에 실패했어요. 후기 목록을 확인한 후 다시 시도해 주세요.', 503)
+        if json_requested():
+            return jsonify(review_id=review_id), 201
         return redirect(url_for('reviews.review_detail', review_id=review_id), code=303)
 
     # ---------------- 목록 ----------------
