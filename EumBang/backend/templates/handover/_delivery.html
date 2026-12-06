@@ -4,6 +4,15 @@
 <section class="hdelivery" aria-label="전달 일정 관리">
   <h2>전달 약속</h2><p>시간을 합의하고, 실제로 물건을 주고받은 뒤 각각 확인해 주세요.</p>
   {% if pickup %}<div class="hdelivery-time"><b>{{ '합의된 일정' if pickup.status == 'confirmed' else '새 일정 제안' }}</b><span>{{ pickup.date }} · {{ pickup.time }}</span>{% if pickup.note %}<p>{{ pickup.note }}</p>{% endif %}</div>{% else %}<p>아직 전달 일정을 정하지 않았어요.</p>{% endif %}
+  {% if pickup.status == 'confirmed' %}
+  <ul class="hdelivery-checks" aria-label="전달 확인 현황">
+    <li>물려주는 학생: <b>{{ '전달 확인 완료' if handover.owner_id in confirmations else '확인 대기' }}</b></li>
+    <li>받는 학생: <b>{{ '수령 확인 완료' if handover.receiver_id in confirmations else '확인 대기' }}</b></li>
+  </ul>
+  {% endif %}
+  {% if handover.status == 'completed' %}
+  <p class="hdelivery-wait" role="status">두 학생 모두 확인했어요. 물려주기가 완료됐어요.</p>
+  {% else %}
   {% if not confirmations %}
     {% if pickup.status == 'proposed' and pickup.proposed_by != me %}
     <form method="post" action="{{ url_for('handover.delivery_action', handover_id=handover.handover_id) }}">{{ action_fields('accept') }}<button class="hv-btn" type="submit">제안 일정 수락</button></form>
@@ -22,5 +31,6 @@
     {% if me in confirmations %}<p class="hdelivery-wait">내 전달 확인을 저장했어요. 상대 학생의 확인을 기다리고 있어요.</p>
     {% else %}<form method="post" action="{{ url_for('handover.delivery_action', handover_id=handover.handover_id) }}" onsubmit="return confirm('물건을 실제로 주고받았나요? 내 전달 확인을 저장합니다.');">{{ action_fields('complete') }}<button class="hv-btn" type="submit">{{ '물건을 전달했어요' if is_owner else '물건을 받았어요' }}</button></form>{% endif %}
     <p>양쪽 모두 확인하면 ‘전달 완료’로 바뀌어요. 확인을 시작하면 예약 취소와 일정 변경은 잠겨요.</p>
+  {% endif %}
   {% endif %}
 </section>

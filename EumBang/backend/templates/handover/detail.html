@@ -83,7 +83,8 @@
           <p class="msg">먼저 신청한 한 명에게만 예약돼요.</p>
         {% endif %}
       </div>
-      {% if (is_owner or is_receiver) and handover.status == 'reserved' %}{% include 'handover/_delivery.html' %}{% endif %}
+      {% include 'handover/_progress.html' %}
+      {% if (is_owner or is_receiver) and handover.status in ('reserved', 'completed') %}{% include 'handover/_delivery.html' %}{% endif %}
     </section>
   </div>
 

@@ -22,13 +22,18 @@
     <a class="hv-btn" href="{{ url_for('handover.register_handover', room_id=room.room_id if room else None) }}">물건 등록</a>
   </div>
 
+  <nav class="hv-tools" aria-label="내 물려주기 거래">
+    <a class="hv-chip{{ ' on' if not scope }}" href="{{ url_for('handover.handover_list', status=status or None) }}">전체 물건</a>
+    <a class="hv-chip{{ ' on' if scope == 'receiving' }}" href="{{ url_for('handover.handover_list', scope='receiving', status=status or None) }}">내가 받는 물건</a>
+    <a class="hv-chip{{ ' on' if scope == 'giving' }}" href="{{ url_for('handover.handover_list', scope='giving', status=status or None) }}">내가 주는 물건</a>
+  </nav>
   <div class="hv-tools">
     {% set rid = room.room_id if room else None %}
-    <a class="hv-chip{{ ' on' if not status }}" href="{{ url_for('handover.handover_list', room_id=rid) }}">전체</a>
+    <a class="hv-chip{{ ' on' if not status }}" href="{{ url_for('handover.handover_list', room_id=rid, scope=scope or None) }}">전체</a>
     {% for key, label in statuses.items() %}
-    <a class="hv-chip{{ ' on' if status == key }}" href="{{ url_for('handover.handover_list', status=key, room_id=rid) }}">{{ label }}</a>
+    <a class="hv-chip{{ ' on' if status == key }}" href="{{ url_for('handover.handover_list', status=key, room_id=rid, scope=scope or None) }}">{{ label }}</a>
     {% endfor %}
-    {% if room %}<a class="hv-chip" href="{{ url_for('handover.handover_list', status=status or None) }}">모든 방 보기</a>{% endif %}
+    {% if room %}<a class="hv-chip" href="{{ url_for('handover.handover_list', status=status or None, scope=scope or None) }}">모든 방 보기</a>{% endif %}
     <span class="count">{{ total }}개</span>
   </div>
 
@@ -44,6 +49,9 @@
       <div class="bd">
         <h3>{{ item.item }}</h3>
         <div class="pr{{ ' free' if item.price == 0 }}">{{ m.price(item) }}</div>
+        {% if item.status == 'reserved' and session.get('id') in (item.owner_id, item.receiver_id) %}
+        <p class="htrade-next">{% if item.delivery_confirmations %}양쪽 전달 확인 중{% elif item.pickup.status == 'confirmed' %}일정 합의 완료 · 전달 확인하기{% elif item.pickup.status == 'proposed' %}제안된 일정 확인하기{% else %}전달 일정 정하기{% endif %}</p>
+        {% elif item.status == 'completed' %}<p class="htrade-next">양쪽 전달 확인 완료</p>{% endif %}
         <div class="mt">{{ item.condition_label }} · {{ item.room_title }}</div>
         <div class="ft"><span>{{ item.owner_id }}</span><span>{{ m.until(item) }}</span></div>
       </div>
@@ -52,7 +60,9 @@
   </section>
   {% else %}
   <div class="hv-empty">
-    <p>{% if status == 'reserved' %}예약된 물건이 없어요. 다른 학생이 '받을게요'를 누르면 여기에 보여요.
+    <p>{% if scope == 'receiving' %}아직 받기로 한 물건이 없어요. 물건 상세에서 ‘받을게요’를 눌러 보세요.
+       {% elif scope == 'giving' %}현재 조건에 맞는 내가 등록한 물건이 없어요.
+       {% elif status == 'reserved' %}예약된 물건이 없어요. 다른 학생이 '받을게요'를 누르면 여기에 보여요.
        {% elif status == 'available' %}지금 나눔 중인 물건이 없어요.
        {% elif status == 'completed' %}아직 전달이 완료된 물건이 없어요.
        {% else %}아직 등록된 물건이 없어요.{% endif %}</p>

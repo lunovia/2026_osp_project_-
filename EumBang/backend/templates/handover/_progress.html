@@ -1,0 +1,11 @@
+{% set progress_pickup = handover.get('pickup') or {} %}
+{% set stage = 4 if handover.status == 'completed' else (2 if progress_pickup.status == 'confirmed' else (1 if handover.status == 'reserved' else 0)) %}
+<section class="htrade-progress" aria-label="물려주기 진행 단계">
+  <h2>이렇게 물려받아요</h2>
+  <ol>
+    {% for label in ('받을게요 예약', '수령 일정 합의', '각자 전달·수령 확인', '전달 완료') %}
+    <li class="{{ 'done' if loop.index <= stage else 'next' if loop.index == stage + 1 else '' }}"{% if loop.index == stage + 1 %} aria-current="step"{% endif %}><span>{{ '✓' if loop.index <= stage else loop.index }}</span>{{ label }}</li>
+    {% endfor %}
+  </ol>
+  {% if handover.status == 'available' %}<p>예약한 두 학생이 시간을 제안하고 합의해요. 실제로 주고받은 뒤 두 학생 모두 확인해야 완료돼요.</p>{% endif %}
+</section>

@@ -71,7 +71,8 @@ def create_demo_app(upload_folder, showcase=False):
                      lambda: ReviewService(db), lambda: HandoverService(db),
                      lambda: EmailVerificationService(db), make_sender(dev_only=True),
                      text_sender=make_text_sender(dev_only=True))
-    app.config.update(ROOM_UPLOAD_FOLDER=str(upload_folder), SECRET_KEY='local-demo-only')
+    app.config.update(ROOM_UPLOAD_FOLDER=str(upload_folder), SECRET_KEY='local-demo-only',
+                      SESSION_COOKIE_NAME='eumbang_demo_session')
     app.config['KAKAO_MAP_JS_KEY'] = demo_map_key()
     for user_id, nickname in [('demo_owner', '소개하는 이화인'), ('demo_student', '방 찾는 이화인')]:
         users.create_user(dict(id=user_id, pw='DemoRoom123!', nickname=nickname,
@@ -103,6 +104,10 @@ def create_demo_app(upload_folder, showcase=False):
             iid=service.create(parse_inquiry(form,rooms.get_room(identifiers[index]),'demo_student'),uuid.uuid4().hex)
             if index == 0:
                 VisitService(db).transition(iid,'demo_owner','propose',day,'14:00','30')
+        form=MultiDict(dict(type='ask',questions=['관리비는 실제로 얼마나 나오나요?'],
+            msg='안녕하세요! 관리비에 인터넷 요금이 포함되어 있나요?'))
+        iid=service.create(parse_inquiry(form,rooms.get_room(identifiers[0]),'demo_student'),uuid.uuid4().hex)
+        service.reply(iid,'demo_owner','네, 월 5만 원에 인터넷이 포함돼요. 전기·가스 요금은 사용량에 따라 별도예요.')
         for index in range(3):
             form=MultiDict(dict(room_id=identifiers[index],title=['햇빛이 잘 들어요','조용하게 공부했어요','통학이 편리해요'][index],
                 pros='실제 등록 흐름을 보여 주기 위한 데모 후기예요.',cons='계약 전 직접 확인해 주세요.',
@@ -111,9 +116,15 @@ def create_demo_app(upload_folder, showcase=False):
             ReviewService(db).insert_review(parse_review(form,'demo_student'),[])
         handovers=HandoverService(db)
         for index,item in enumerate(['공부용 책상','독서 스탠드','작은 수납장','책상 의자']):
+            picture = f'demo-item-{index+1}.svg'
+            artwork = Path(__file__).parent / 'static' / 'demo' / f'sample-item-{index+1}.svg'
+            images = []
+            if artwork.is_file():
+                shutil.copy2(artwork, Path(upload_folder) / picture)
+                images = [picture]
             hid=handovers.insert_handover(parse_handover(dict(room_id=identifiers[0],item=item,
                 condition='good',price=str(index*5000),description='전달 흐름을 확인하는 데모 물건이에요.',
-                available_until=(seoul_today()+timedelta(days=10)).isoformat()),'demo_owner'),[])
+                available_until=(seoul_today()+timedelta(days=10)).isoformat()),'demo_owner'),images)
             if index == 1:
                 claimed=handovers.claim(hid,'demo_student')
                 HandoverDeliveryService(db).transition(hid,'demo_owner','propose',claimed['revision'],

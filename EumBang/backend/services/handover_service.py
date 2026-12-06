@@ -9,6 +9,7 @@ import uuid
 from datetime import datetime, timezone
 
 from services.room_service import ValidationError, integer, text_field, valid_room_id, room_revision
+from services.atomic_store import atomic_update
 
 CONDITIONS = {'like_new': '새것 같아요', 'good': '사용감이 조금 있어요', 'worn': '사용감이 많아요'}
 STATUSES = {'available': '나눔 중', 'reserved': '예약됨', 'completed': '전달 완료'}
@@ -114,37 +115,26 @@ class HandoverService:
         return self.db.child('handovers').child(handover_id)
 
     def claim(self, handover_id, receiver_id):
-        """'받을게요' 신청. 나눔 중인 남의 물건만 예약할 수 있다.
-
-        동시 예약 방지: 두 학생이 거의 동시에 누르면 둘 다 '나눔 중'을 읽고 둘 다 저장해서
-        나중 사람이 앞사람의 예약을 덮어쓸 수 있다. 그래서 Firebase의 ETag(기록의 버전 표시)를
-        먼저 받아 두고, 저장할 때 "그 사이 아무도 안 바꿨을 때만 저장"(if-match)하도록 한다.
-        그 사이 다른 학생이 먼저 예약했다면 Firebase가 저장을 거절하고, 우리는 '이미 예약됨'을 알린다.
-        (테스트용 가짜 DB처럼 ETag 기능이 없으면 일반 저장을 한다.)
-        """
-        conditional = hasattr(self.db, 'get_etag')
-        etag = None
-        if conditional:
-            tagged = self._ref(handover_id).get_etag()
-            # Pyrebase4 최신 버전은 {'ETag': ..., 'value': ...}, 예전 버전은 ETag 문자열만 돌려준다.
-            etag = tagged['ETag'] if isinstance(tagged, dict) else tagged
-        handover = self.get_handover(handover_id)
-        if handover is None:
+        """Reserve one record atomically, including in the in-memory preview."""
+        if not valid_handover_id(handover_id):
             raise LookupError(handover_id)
-        if handover.get('owner_id') == receiver_id:
-            raise ValidationError('내가 등록한 물건은 신청할 수 없어요.')
-        if handover['status'] != 'available':
-            raise ValidationError('이미 다른 학생이 예약한 물건이에요.')
-        # 바뀐 내용을 합친 전체 기록을 한 번에 저장한다.
-        record = {key: value for key, value in handover.items()
-                  if key not in ('handover_id', 'status_label', 'condition_label', 'revision')}
-        record.update(status='reserved', receiver_id=receiver_id,
-                      claimed_at=datetime.now(timezone.utc).isoformat())
-        if conditional:
-            result = self._ref(handover_id).conditional_set(record, etag)
-            # ETag가 달라졌으면(=그 사이 누가 먼저 바꿨으면) pyrebase가 {'ETag', 'value'}를 돌려준다.
-            if isinstance(result, dict) and set(result) == {'ETag', 'value'}:
-                raise ValidationError('아쉽지만 방금 다른 학생이 먼저 예약했어요.')
-        else:
-            self._ref(handover_id).set(record)
-        return self.get_handover(handover_id)
+
+        attempts = 0
+
+        def reserve(record):
+            nonlocal attempts
+            attempts += 1
+            if not isinstance(record, dict):
+                raise LookupError(handover_id)
+            if record.get('owner_id') == receiver_id:
+                raise ValidationError('내가 등록한 물건은 신청할 수 없어요.')
+            if record.get('status') != 'available':
+                message = ('아쉽지만 방금 다른 학생이 먼저 예약했어요.' if attempts > 1
+                           else '이미 다른 학생이 예약한 물건이에요.')
+                raise ValidationError(message)
+            record.update(status='reserved', receiver_id=receiver_id,
+                          claimed_at=datetime.now(timezone.utc).isoformat())
+            return record
+
+        record = atomic_update(self.db, ('handovers', handover_id), reserve)
+        return normalize_handover(handover_id, record)

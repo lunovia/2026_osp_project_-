@@ -102,6 +102,9 @@ def create_handover_blueprint(handover_factory, room_factory):
     def handover_list():
         room_id = request.args.get('room_id', '')
         status = request.args.get('status', '')
+        scope = request.args.get('scope', '')
+        if scope not in ('', 'receiving', 'giving'):
+            return error_page('거래 목록 조건을 확인해 주세요.', 400)
         if status and status not in STATUSES:
             return error_page('상태 조건을 확인해 주세요.', 400)
         page = request.args.get('page', 1, type=int)
@@ -111,11 +114,14 @@ def create_handover_blueprint(handover_factory, room_factory):
         except Exception:
             current_app.logger.exception('Handover list failed')
             return error_page('물려주기 목록을 불러오지 못했어요.', 503)
+        if scope:
+            field = 'receiver_id' if scope == 'receiving' else 'owner_id'
+            matched = [item for item in matched if item.get(field) == session['id']]
         items, page, page_count = paginate(matched, page)
         for item in items:
             item['room_title'] = rooms.get(item.get('room_id'), {}).get('title', '삭제된 방')
         payload = dict(handovers=items, page=page, page_count=page_count, total=len(matched),
-                       room=rooms.get(room_id), status=status)
+                       room=rooms.get(room_id), status=status, scope=scope)
         if json_requested():
             return jsonify(payload)
 
@@ -149,9 +155,12 @@ def create_handover_blueprint(handover_factory, room_factory):
         except LookupError:
             return error_page('등록된 물건이 없어요.', 404)
         except ValidationError as exc:
+            if json_requested():
+                return jsonify(error=str(exc)), 400
             # 늦게 누른 학생에게는 오류 페이지 대신 물건 화면에 이유를 보여 준다.
             try:
                 handover = handover_factory().get_handover(handover_id)
+                if handover: handover = visible_handover(handover, session['id'])
                 room = room_factory().get_room(handover['room_id']) if handover else None
                 return render_template('handover/detail.html', handover=handover, room=room,
                                        csrf_token=csrf_token(), error=str(exc)), 400
