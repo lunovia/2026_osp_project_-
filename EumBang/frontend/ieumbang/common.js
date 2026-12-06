@@ -23,7 +23,7 @@
   if (holder || hasView) {
     wrap = document.createElement('div');
     wrap.className = 'ieum-hd-wrap';
-    var html = '<header class="ieum-hd"><a class="ieum-logo" href="../files/index.html">이음방</a><nav>';
+    var html = '<header class="ieum-hd"><a class="ieum-logo" href="../files/index.html"><svg class="ieum-mark" viewBox="0 0 24 24" fill="none" stroke="#1f6552" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><circle cx="10.2" cy="14.2" r="2.5"/><circle cx="13.8" cy="14.2" r="2.5"/></svg>이음방</a><nav>';
     MENU.forEach(function (m) { html += '<a href="' + m[2] + '" data-k="' + m[0] + '">' + m[1] + '</a>'; });
     html += '</nav><div class="ieum-user"><span><b id="ieum-uid">ewha_in</b> 님</span>' +
             '<a class="ieum-logout" id="ieum-inbox" href="../files/inbox.html">문의함</a><button type="button" class="ieum-logout" id="ieum-logout">로그아웃</button></div></header>';

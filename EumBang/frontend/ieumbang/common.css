@@ -42,7 +42,8 @@ button { cursor: pointer; }
 /* ---------- 공통 상단 메뉴 ---------- */
 .ieum-hd-wrap { position: fixed; left: 0; top: 0; transform-origin: 0 0; z-index: 50; }
 .ieum-hd { position: relative; width: 100%; flex: 0 0 61px; height: 61px; background: #fff; border-bottom: 1px solid var(--ln); z-index: 5; }
-.ieum-logo { position: absolute; left: 56px; top: 12px; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; color: var(--g-dk); }
+.ieum-mark { width: 22px; height: 22px; vertical-align: -3px; margin-right: 5px; }
+.ieum-logo { position: absolute; left: 36px; top: 12px; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; color: var(--g-dk); }
 .ieum-hd nav a {
   position: absolute; top: 12px; height: 36px; line-height: 36px;
   padding: 0 12px; margin-left: -12px; border-radius: 8px;
