@@ -399,3 +399,11 @@ python -m unittest discover -s tests -v
 - 문의함에는 답변이 있는 질문, 방문 요청, 제안된 방문 시간이 준비돼 있습니다.
   받는 학생 계정에서 제안을 수락하고 결과를 확인할 수 있습니다.
 - 물건 이미지는 테스트 표시가 있는 시연용 그림입니다.
+
+## License
+
+Open-source License: MIT License
+Copyright (c) 2026 Build-up Team (Ewha Womans University)
+
+누구나 자유롭게 사용·수정·배포할 수 있으며, 저작권 및 라이선스 표시를 유지해야 합니다.
+자세한 내용은 [LICENSE](LICENSE) 파일을 참고하세요.
